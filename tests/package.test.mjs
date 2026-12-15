@@ -77,3 +77,14 @@ test('the verifier detects a changed payload, index offset or entry name in our 
     assert.throws(()=>unpack(bad))
   }
 })
+
+test('the public source manifest includes the local modules used by the hooks and tests',()=>{
+  const files=sources()
+  for(const [name,data] of files){
+    if(!name.endsWith('.mjs'))continue
+    for(const [,relative] of data.matchAll(/^\s*(?:import|export)\b.*?\bfrom\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/gm)){
+      const target=path.posix.join(path.posix.dirname(name),relative)
+      assert.ok(files.has(target),name+' imports missing file '+target)
+    }
+  }
+})

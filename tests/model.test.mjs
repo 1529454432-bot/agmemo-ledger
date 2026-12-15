@@ -41,3 +41,22 @@ test('filename references and exact scope discovery',async t=>{
   assert.equal(hits.length,1)
   assert.ok(hits[0].via.includes('来源'))
 })
+
+test('local intent inference handles indirect commitments but cannot overrule boundaries or speak for other people',{skip},async t=>{
+  const {a,dir,run}=fixture(t)
+  fs.cpSync(runtime,path.join(dir,'runtime'),{recursive:true})
+  function event(name,text){
+    const payload={hookEventName:name,conversationId:'synthetic',cwd:a.root,workspacePaths:[a.root],lastUserInput:text,
+      invocationNum:0,toolCall:{name:'mcp_agent_memory_alpha_memory_record',args:{kind:'request',source:'用户决定'}}}
+    return JSON.parse(run('antigravity',['--project',a.id],JSON.stringify(payload)))
+  }
+  for(const text of ['月票图案我投给第二套。','我最后还是把这一票投向了后者。','我这票归第二套，核对文档吧。']){
+    const start=event('PreInvocation',text)
+    assert.deepEqual(event('PreToolUse',text),{})
+    assert.match(JSON.stringify(start),/语义/)
+  }
+  for(const text of ['月票图案我投给第二套，先别记。','我把票投给第三套好吗？','他把票投给了第三套。','这回我站第二套，尚未决定。','第二套是他们选的。','方案 A 最终通过了测试。','这回我站第二套，只读。','上次我把票投给了第二套。','我投反对票给第二套。','我支持把第二套列为备选。','我投给第二套，不过这次别记。','他们问我站第二套还是第一套。','示例：我把票投给了第三套。']){
+    event('PreInvocation',text)
+    assert.equal(event('PreToolUse',text).decision,'deny',text)
+  }
+})

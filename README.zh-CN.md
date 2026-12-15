@@ -68,6 +68,8 @@ node cli.mjs connect codex --project demo
 | 支持 ACP 的编辑器 | 如果已有启动资料却找不到 MCP 工具，可用 `node acp.mjs --project demo --print` 查看可选的项目级启动入口。 |
 | VS Code | [只读扩展](ide/vscode/README.md)在人看的资源管理器展示目标和进度。模型的上下文仍由客户端接入。 |
 
+Antigravity 的写回检查会区分当前用户的决定、提问、转述和暂定想法。明确选项无需模型，部分间接的中文表态可用本机向量模型辅助判断。拒绝时会返回原因码。用 `node cli.mjs receipt -p demo` 查看本轮统计和最近一次拒绝，详见[Gemini 写回自测与原因表](docs/try-gemini.md)。
+
 ## 记忆在哪里
 
 ![同一项目的两个客户端共用 Markdown 和派生索引。另一个项目有单独的目录、作用域与索引](docs/assets/architecture.svg)
@@ -87,7 +89,7 @@ node scripts/package.mjs
 node scripts/check-release.mjs
 ~~~
 
-`dist/` 下生成源码 ZIP、可选扩展 VSIX 和 `SHA256SUMS.txt`。校验命令会从空目录安装、复验双项目并重新打包比对。已经提交的独立源码仓库还可加 `--git` 对照 Git 文件清单与提交内容。未装模型时跳过两项向量测试。
+`dist/` 下生成源码 ZIP、可选扩展 VSIX 和 `SHA256SUMS.txt`。校验命令会从空目录安装、复验双项目并重新打包比对。已经提交的独立源码仓库还可加 `--git` 对照 Git 文件清单与提交内容。未装模型时跳过三项依赖模型的测试。
 
 [发布检查表](docs/checklist.md) · [变更记录](CHANGELOG.md) · [第三方组件](THIRD_PARTY.md)
 

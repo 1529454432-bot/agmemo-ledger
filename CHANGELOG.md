@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.2.1 · Unreleased
+## 0.2.2 · Unreleased
+
+- Improved Antigravity decisions for natural choices, quoted examples, questions, tentative wording and explicit requests to keep information out of memory. The optional local Chinese encoder can help distinguish indirect commitments from undecided options.
+- Added specific, sanitized denial reasons and per-turn counts to the latest session receipt. Older counters retain an unknown cause. Client approval remains independent of the hook.
+- Accounted for the ACP plan prefix and matched writes against the full turn. Limited search separately. Excluded stale callbacks and unstructured success claims from the write counts.
+- Strengthened detection of sensitive fields next to punctuation and tested long inputs, missing dependencies and two-client handoff in isolated projects.
+
+No change to the Markdown format, project registration or generated client settings. Open a fresh session after replacing the installation in place.
+
+## 0.2.1 · Local preview
 
 - Applied Apache-2.0 and attribution to AgentMemory contributors in the source and editor packages.
 - Added English and Chinese entry points, an architecture diagram, an animated offline handoff, a contribution guide and a Gemini self-check.

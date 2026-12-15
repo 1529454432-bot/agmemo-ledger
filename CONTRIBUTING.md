@@ -17,7 +17,7 @@ node scripts/package.mjs
 node scripts/check-release.mjs
 ~~~
 
-Use `node --test tests/writes.test.mjs` to run a single test file. Two tests skip when the optional Windows x64 model is absent. Report the skipped coverage. The [workflow](.github/workflows/ci.yml) checks Windows and Ubuntu on Node 24 and 26 without credentials or model downloads. Live probes require an explicit opt-in and may incur charges. Never use someone else's account or workspace for a live test.
+Use `node --test tests/writes.test.mjs` to run a single test file. Three tests skip when the optional Windows x64 model is absent. Report the skipped coverage. The [workflow](.github/workflows/ci.yml) checks Windows and Ubuntu on Node 24 and 26 without credentials or model downloads. Live probes require an explicit opt-in and may incur charges. Never use someone else's account or workspace for a live test.
 
 ## Scope a change
 

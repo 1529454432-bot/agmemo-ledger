@@ -81,7 +81,7 @@ async function main(){
   const markers=[expected('START',context(p),2200),expected('RECALL',match,1680)]
   const tr=transport(p,null,v.bridge)
   try{
-    const hello=await tr.request('initialize',{protocolVersion:1,clientInfo:{name:'AgentMemory-IDE-test',version:'0.2.1'},clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false}})
+    const hello=await tr.request('initialize',{protocolVersion:1,clientInfo:{name:'AgentMemory-IDE-test',version:'0.2.2'},clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false}})
     requireThat(hello.protocolVersion===1,'协议版本不支持')
     const session=await tr.request('session/new',{cwd:p.root,mcpServers:[]})
     const {sessionId}=session
@@ -102,7 +102,7 @@ async function main(){
       ...actual,localStartMatched:receipt.text.includes(markers[0]),localRecallMatched:receipt.text.includes(markers[1]),
       detailMatched:!v.phrase||receipt.text.includes(v.phrase)}
     console.log(JSON.stringify(stats))
-    requireThat(stats.tools===0&&stats.permissions===0&&stats.stopReason==='end_turn'&&stats.startMatched&&stats.localStartMatched&&stats.recallMatched&&stats.sourceMatched&&stats.detailMatched&&stats.stopped&&!stats.attemptedWrites&&(!stats.sameInput||stats.localRecallMatched),'自动加载验收未通过')
+    requireThat(stats.tools===0&&stats.permissions===0&&stats.stopReason==='end_turn'&&stats.startMatched&&stats.localStartMatched&&stats.recallMatched&&stats.sourceMatched&&stats.detailMatched&&stats.stopped&&!stats.attemptedWrites&&stats.sameInput&&stats.localRecallMatched,'自动加载验收未通过')
   }finally{await tr.finish()}
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main().catch(e=>{console.error(errorText(e));process.exitCode=1})

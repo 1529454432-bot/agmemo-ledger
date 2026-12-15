@@ -9,7 +9,7 @@ If the repository's **Security → Report a vulnerability** option is available,
 ## Know the boundary
 
 - Markdown files in each project are the originals. They may be tracked by Git. The installation registry contains absolute paths. Its SQLite caches contain text, search terms, references and optionally vectors. Files are unencrypted. Use a trusted local account.
-- Short-lived Antigravity diagnostics contain hashed identifiers, evidence fingerprints, counters and timing. Records older than 24 hours are pruned on regular state access. A read-only receipt excludes expired sessions. Fingerprints can be correlated. The service does not parse transcripts.
+- Short-lived Antigravity diagnostics contain hashed identifiers, evidence fingerprints, counters, refusal codes, the attempted stage and timing. No raw errors or tool arguments are saved in that state. Records older than 24 hours are pruned on regular state access. A read-only receipt excludes expired sessions. Fingerprints can be correlated. The service does not parse transcripts.
 - A configured client may send selected notes, project files or additional context to a remote provider. Its logs, permissions and retention are separate. Keep restricted content out of automatic context. For local viewing alone use the CLI or read-only VS Code extension.
 - Only enable commands, MCP servers and hooks after reviewing the executable, paths and project. The adapter does not grant permissions. An agent may perform both preview and confirmation when its client permits it. Disable write tools in the client if you need enforced read-only access. Source checks cannot establish truth or catch every secret.
 - Project checks limit routing in this tool. They do not sandbox local processes. An editor, a malicious workspace or another process with filesystem access may bypass the cooperative lock. Back up originals. Review configuration changes when moving or upgrading the installation.
@@ -22,8 +22,8 @@ Disable the project's AgentMemory hooks and MCP entry. Remove only its own rule 
 
 - 项目的 `memory/*.md` 是长期原文，可以由人和不同工具共同维护。它们可能随 Git 被提交。含内部信息时请使用私有仓库，或在项目的 Git 忽略规则中排除这些文件，并核对已有跟踪状态。
 - `projects.local.json` 包含本机目录。`data/` 下的 SQLite 索引含记忆正文、分词、来源和可选向量。它们没有额外加密。只在受信任的本地账户与目录运行。
-- `turns.sqlite` 用于 Antigravity 的去重和会话核对。保留会话标识的摘要、带会话区分的查询摘要、证据指纹、布尔状态、时间和计数。常规会话访问会清理超过 24 小时的状态，仅读取回执时会过滤过期状态，最多保留约 128 个会话。摘要有被关联的可能。工具不读取会话日志，也不保存原始问题、模型回复或工具输出。客户端可能另有日志和历史保留设置。
-- `runtime/` 是可选模型及运行库。程序和模型推理在本机执行。安装器需要网络，日常检索无需访问远程服务。
+- `turns.sqlite` 用于 Antigravity 的去重和会话核对。保留会话标识的摘要、带会话区分的查询摘要、证据指纹、布尔状态、时间、计数、固定的原因码和调用阶段。常规会话访问会清理超过 24 小时的状态，仅读取回执时会过滤过期状态，最多保留约 128 个会话。摘要有被关联的可能。工具不读取会话日志，也不保存原始问题、模型回复或工具输出。客户端可能另有日志和历史保留设置。
+- `runtime/` 是可选模型及运行库。程序和模型推理在本机执行。安装器需要网络，日常检索和可选的意图判别无需访问远程服务。意图判别可能出错，不能替代客户端权限。需要强制只读时应在客户端限制写入。
 
 ## 模型会收到哪些数据
 
