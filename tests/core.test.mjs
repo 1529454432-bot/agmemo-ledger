@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import {projects,selectProject,sensitive,readSource} from '../lib/base.mjs'
+import {databaseFile,status} from '../lib/store.mjs'
+import {context,render,search} from '../lib/search.mjs'
+import {sourceSummary} from '../lib/notes.mjs'
+import {fixture} from './helpers.mjs'
+
+test('auto-detect from a child, reject sibling, invalid and overlapping roots', t=>{
+  const {a,b,root,dir}=fixture(t)
+  assert.equal(selectProject([a,b],undefined,path.join(b.root,'sub')).id,b.id)
+  assert.throws(()=>selectProject([a,b],'../x'))
+  assert.throws(()=>selectProject([a,b],null,root))
+  fs.writeFileSync(path.join(dir,'projects.local.json'),JSON.stringify({projects:{one:{root:a.root},two:{root:path.join(a.root,'sub')}}}))
+  assert.throws(()=>projects(dir),/重叠/)
+})
+test('source validation, startup limited to goal and progress, review date',t=>{
+  const {a}=fixture(t)
+  assert.deepEqual(sourceSummary(a),{project:'alpha',active:5,obsolete:0,archived:1,links:6})
+  fs.appendFileSync(path.join(a.root,'memory','decisions.md'),'\n## 2026-01-11 · 坏数据\n没有分类\n')
+  const result=context(a)
+  assert.deepEqual(result.hits.map(x=>x.kind),['project','progress'])
+  assert.ok(result.reviewDue)
+  assert.throws(()=>sourceSummary(a),/分类/)
+})
+test('two physical indexes, CJK FTS, aliases, no scope bleed',async t=>{
+  const {a,b}=fixture(t)
+  assert.notEqual(databaseFile(a),databaseFile(b))
+  for(const p of [a,b]) {
+    const s=await status(p)
+    assert.ok(s.ok && !s.embedded && s.storage==='disk')
+    assert.ok((await status(p)).updated===false)
+    const r=await search(p,{query:'盾牌'})
+    assert.equal(r.hits.length,1)
+    assert.ok(r.hits[0].via.includes('同义'))
+    assert.match(r.hits[0].body,p===a?/恢复生命/:/更换网格/)
+    assert.doesNotMatch(render(r),p===a?/bravo/:/alpha/)
+    assert.ok((await search(p,{query:'重叠',kind:'mistakes'})).hits[0].via.includes('全文'))
+    assert.equal((await search(p,{query:'不存在的线索'})).hits.length,0)
+    assert.ok(!fs.existsSync(databaseFile(p,true)))
+  }
+})
+test('range endpoints, archive opt-in and obsolete filtering',async t=>{
+  const {a}=fixture(t)
+  const f=path.join(a.root,'memory','decisions.md')
+  fs.appendFileSync(f,'\n## 2026-01-12 · 鞋子\n\n【已验证】【失效】失效的鞋子。\n\n来源为原文。\n')
+  assert.equal((await search(a,{query:'鞋子'})).hits.length,0)
+  assert.equal((await search(a,{query:'旧装置'})).hits.length,0)
+  assert.equal((await search(a,{query:'旧装置',archive:true,to:'2025-01-12',from:'2025-01-12'})).hits[0].obsolete,true)
+  assert.equal((await search(a,{query:'护甲',from:'2026-01-13'})).hits.length,0)
+  assert.equal((await search(a,{query:'护甲',to:'2026-01-12',kind:'mistakes'})).hits.length,0)
+  assert.equal((await search(a,{query:'护甲',to:'2026-01-12',kind:'decisions'})).hits.length,1)
+  for(const extra of [{from:'2026-02-29'},{from:'2026-03-01',to:'2026-01-01'},{limit:0},{kind:'x'},{mode:'x'},{archive:1},{archive:true,kind:'profile'},{mode:'vector'}])await assert.rejects(search(a,{query:'护甲',...extra}))
+})
+test('source change invalidates index, stale passages removed, deterministic rebuild',async t=>{
+  const {a}=fixture(t)
+  await status(a)
+  const f=path.join(a.root,'memory','decisions.md')
+  const txt=fs.readFileSync(f,'utf8').replaceAll('护甲','引擎').replace('补给恢复生命','涡轮加速')
+  fs.writeFileSync(f,txt)
+  assert.equal((await search(a,{query:'护甲'})).hits.length,0)
+  const current=await search(a,{query:'涡轮加速'})
+  assert.equal(current.hits.length,1)
+  fs.unlinkSync(databaseFile(a))
+  assert.deepEqual((await search(a,{query:'涡轮加速'})).hits,current.hits)
+})
+test('broken links, invalid dates and secrets are rejected',async t=>{
+  const {a,root}=fixture(t)
+  for(const s of ['密码 = REDACTED','api_key: dummy','Bearer NONSECRET12345','X:'+ '/private/test','contact@example.org','-----BEGIN PRIVATE KEY-----'])assert.ok(sensitive(s))
+  assert.equal(sensitive('https://example.org/manual'),false)
+  assert.equal(sensitive('https://example.org/manual?token=demo'),true)
+  assert.equal(sensitive('https://example.org/manual?x=1&signature=demo'),true)
+  assert.ok(!sensitive('不要存储密钥、令牌或账号'))
+  const file=path.join(a.root,'memory','profile.md')
+  const original=readSource(file)
+  fs.writeFileSync(file,original.replace('../README.md','../../other.md'))
+  assert.throws(()=>sourceSummary(a))
+  fs.writeFileSync(file,original.replace('01-12','02-31'))
+  assert.throws(()=>sourceSummary(a))
+  fs.writeFileSync(file,original+'\npassword=PLACEHOLDER_SECRET')
+  await assert.rejects(search(a,{query:'偏好'}),e=>!e.message.includes('PLACEHOLDER')&&e.message.includes('敏感'))
+})
+test('literal queries, UTF-8 CLI, fallback, result budget, no profile in startup',async t=>{
+  const {a,run}=fixture(t)
+  const result=await search(a,{query:'护甲" AND ( OR *;--[',limit:1})
+  assert.ok(render(result,90).length<=90)
+  assert.match(run('cli',['search','盾牌','--mode','keyword'],undefined,path.join(a.root,'sub')),/护甲与零件/)
+  assert.doesNotMatch(run('cli',['start']),/偏好记录/)
+  assert.equal(JSON.parse(run('cli',['doctor'])).length,2)
+})
+test('malformed cache never replaces source facts',async t=>{
+  const {a}=fixture(t)
+  await status(a)
+  fs.writeFileSync(databaseFile(a),'unreadable cache')
+  const result=await search(a,{query:'护甲'})
+  assert.equal(result.storage,'memory')
+  assert.equal(result.hits[0].title,'护甲与零件')
+  const fixed=await status(a,{refresh:true})
+  assert.equal(fixed.storage,'disk')
+  assert.equal(fixed.ok,true)
+  assert.match(fixed.reason,/保留损坏副本/)
+  assert.equal((await status(a)).updated,false)
+})

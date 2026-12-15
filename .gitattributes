@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.gif binary
+*.png binary
+*.zip binary
+*.vsix binary
+*.onnx binary
+*.dll binary
+*.node binary

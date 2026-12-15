@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Build from a fixed source manifest. Never walk, glob or copy a working tree.
+import fs from 'node:fs'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {home,trustedPath,requireThat,hash} from '../lib/base.mjs'
+import {zip} from './zip.mjs'
+
+const allowed=[
+  '.gitattributes','.gitignore','LICENSE','NOTICE','README.md','README.zh-CN.md','CHANGELOG.md','CONTRIBUTING.md',
+  '.github/workflows/ci.yml','.github/ISSUE_TEMPLATE/bug_report.md','.github/ISSUE_TEMPLATE/feature_request.md',
+  '.github/PULL_REQUEST_TEMPLATE.md','Open-AgentMemory.cmd','THIRD_PARTY.md','SECURITY.md',
+  'cli.mjs','mcp.mjs','antigravity.mjs','hooks.mjs','browse.mjs','acp.mjs','lib/acp.mjs','tests/acp.test.mjs',
+  'lib/base.mjs','lib/embed.mjs','lib/notes.mjs','lib/policy.mjs','lib/protocol.mjs','lib/record.mjs',
+  'lib/search.mjs','lib/service.mjs','lib/setup.mjs','lib/store.mjs','lib/tokens.mjs','lib/turns.mjs',
+  'scripts/runtime.ps1','scripts/demo.mjs','scripts/package.mjs','scripts/zip.mjs',
+  'scripts/probe-acp.mjs','scripts/probe-editor.mjs','scripts/render-demo.cjs','scripts/check-release.mjs',
+  'tests/helpers.mjs','tests/antigravity.test.mjs','tests/clients.test.mjs','tests/core.test.mjs',
+  'tests/editor.test.mjs','tests/model.test.mjs','tests/setup.test.mjs','tests/writes.test.mjs','tests/package.test.mjs',
+  'ide/vscode/package.json','ide/vscode/extension.cjs','ide/vscode/outline.cjs','ide/vscode/test.cjs','ide/vscode/README.md',
+  'docs/portable.md','docs/checklist.md','docs/try-gemini.md','docs/assets/architecture.svg','docs/assets/handoff.gif'
+]
+function read(name) {
+  const file=trustedPath(home,name)
+  if(name==='docs/assets/handoff.gif'){
+    requireThat(fs.statSync(file).size<2*1024*1024,'Unusually large demo')
+    const bytes=fs.readFileSync(file)
+    requireThat(bytes.subarray(0,6).toString()==='GIF89a'&&
+      hash(bytes)==='2bddfc0aae017898a1111e1c537dc736a0f9fe198fef177882e92ed246b81b3e','Review the rendered demo and its checksum')
+    return bytes
+  }
+  requireThat(fs.statSync(file).size<262144,'拒绝打包超出预期大小的文件')
+  return new TextDecoder('utf8',{fatal:true}).decode(fs.readFileSync(file)).replaceAll('\r\n','\n')
+}
+export function sources(){
+  const files=new Map(allowed.map(n=>[n,read(n)]))
+  const pkg=JSON.parse(read('package.json'))
+  requireThat(/^\d+\.\d+\.\d+$/.test(pkg.version),'版本格式错误')
+  delete pkg.scripts.benchmark
+  files.set('package.json',JSON.stringify(pkg,null,2)+'\n')
+  for(const [name,content] of files){
+    if(Buffer.isBuffer(content))continue
+    requireThat(!/[\0]|\b[A-Za-z]:[\\/]|\/(?:home|Users)\/[A-Za-z0-9_-]+\/|github_pat_[a-zA-Z0-9_]{12,}|(?:sk-|ghp_)[a-zA-Z0-9_-]{18,}/u.test(content),'源文件隐私检查未通过 '+name)
+    requireThat(!/^(?:data|runtime|clients|downloads|node_modules|memory|dist)\/|(?:^|\/)(?:projects\.local\.json|\.env|.+\.sqlite.*)$/u.test(name),'包含运行数据')
+  }
+  return files
+}
+export function vsix(files){
+  const prefix='ide/vscode/'
+  const plugin=JSON.parse(files.get(prefix+'package.json'))
+  const {name,publisher,version}=plugin
+  requireThat(version===JSON.parse(files.get('package.json')).version,'Extension version mismatch')
+  for(const value of [name,publisher,version])requireThat(/^[a-z0-9.-]+$/.test(value),'扩展标识错误')
+  const contentTypes='<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    '<Default Extension="txt" ContentType="text/plain"/><Default Extension="json" ContentType="application/json"/><Default Extension="md" ContentType="text/markdown"/>'+
+    '<Default Extension="cjs" ContentType="application/javascript"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>\n'
+  const manifest='<?xml version="1.0" encoding="utf-8"?>\n<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">'+
+    '<Metadata><Identity Language="zh-CN" Id="'+name+'" Version="'+version+'" Publisher="'+publisher+'"/>'+
+    '<DisplayName>AgentMemory · 项目记忆</DisplayName><Description xml:space="preserve">查看工作区的目标与进度</Description>'+
+    '<License>extension/LICENSE.txt</License><Categories>Other</Categories><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.90.0"/>'+
+    '<Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui"/><Property Id="Microsoft.VisualStudio.Code.ExecutesCode" Value="true"/>'+
+    '</Properties></Metadata><Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/>'+
+    '<Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>'+
+    '<Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>'+
+    '<Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/></Assets></PackageManifest>\n'
+  return zip([['[Content_Types].xml',contentTypes],['extension.vsixmanifest',manifest],
+    ['extension/LICENSE.txt',files.get('LICENSE')],['extension/NOTICE.txt',files.get('NOTICE')],
+    ...['package.json','README.md','extension.cjs','outline.cjs'].map(s=>['extension/'+s,files.get(prefix+s)])])
+}
+export function build(){
+  const files=sources()
+  const version=JSON.parse(files.get('package.json')).version
+  const out=path.join(home,'dist')
+  if(!fs.existsSync(out))fs.mkdirSync(out)
+  trustedPath(home,'dist','directory')
+  const artifacts=[['AgentMemory-'+version+'-source.zip',zip(files)],['agent-memory-view-'+version+'.vsix',vsix(files)]]
+  const receipts=artifacts.map(([file,bytes])=>({file,bytes:bytes.length,sha256:hash(bytes)}))
+  const sums=receipts.map(a=>a.sha256+'  '+a.file+'\n').join('')
+  for(const [name,data] of [...artifacts,['SHA256SUMS.txt',sums]]){
+    const target=path.join(out,name)
+    if(fs.lstatSync(target,{throwIfNoEntry:false}))trustedPath(home,target)
+    fs.writeFileSync(target,data)
+    requireThat(hash(fs.readFileSync(target))===hash(data),'写出内容不符')
+  }
+  console.log(JSON.stringify({files:files.size,artifacts:receipts},null,2))
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))build()

@@ -1,0 +1,50 @@
+name: Offline CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: [24, 26]
+
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Run the offline test suite
+        run: node --test tests/*.test.mjs
+      - name: Exercise the two-project example
+        run: node scripts/demo.mjs --json
+      - name: Build the source archive and editor extension
+        run: node scripts/package.mjs
+      - name: Verify archives, clean installation and tracked files
+        run: node scripts/check-release.mjs --git
+      - name: Preserve reviewed artifacts
+        if: github.event_name != 'pull_request' && matrix.os == 'windows-latest' && matrix.node == 26
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AgentMemory-preview
+          path: |
+            dist/AgentMemory-*-source.zip
+            dist/agent-memory-view-*.vsix
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

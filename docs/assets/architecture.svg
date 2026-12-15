@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="524" viewBox="0 0 1080 524" role="img" aria-labelledby="name detail">
+  <title id="name">How AgentMemory shares a project</title>
+  <desc id="detail">For a project, Codex and Antigravity use a project-bound MCP process and lifecycle hooks. Confirmed summaries go into the project's Markdown notes. A local SQLite index can be rebuilt from those files. A second project has its own files, scope and index.</desc>
+  <defs>
+    <style>
+      text {font-family: 'Segoe UI', Arial, sans-serif; fill:#102e30}
+      .title {font-size:30px; font-weight:700}
+      .small {font-size:17px; fill:#4d6865}
+      .caps {font-size:16px; font-weight:700; letter-spacing:1.5px; fill:#006d5d}
+      .main {font-size:23px; font-weight:700}
+      .light {fill:#fff}
+      .sub {fill:#b6d6cc; font-size:18px}
+      .wire {stroke:#006d5d; stroke-width:3; fill:none; stroke-linejoin:round; stroke-linecap:round}
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#006d5d"/></marker>
+  </defs>
+  <rect width="1080" height="524" rx="20" fill="#f6f7f1"/>
+  <text x="36" y="56" class="title">Two clients, one project history</text>
+  <rect x="806" y="26" width="239" height="42" rx="21" fill="#daf0e7"/>
+  <text x="926" y="53" class="caps" text-anchor="middle">PROJECT A</text>
+  <text x="36" y="111" class="caps">CLIENTS</text>
+  <text x="350" y="111" class="caps">PROJECT ADAPTERS</text>
+  <text x="716" y="111" class="caps">LOCAL STORAGE</text>
+  <g fill="#fff" stroke="#ccdcd4" stroke-width="2">
+    <rect x="36" y="134" width="234" height="100" rx="16"/>
+    <rect x="36" y="274" width="234" height="100" rx="16"/>
+  </g>
+  <text x="58" y="176" class="main">Antigravity</text>
+  <text x="58" y="207" class="small">Gemini workspace</text>
+  <text x="58" y="316" class="main">Codex</text>
+  <text x="58" y="347" class="small">Project configuration</text>
+  <rect x="350" y="134" width="284" height="240" rx="18" fill="#102e30"/>
+  <text x="376" y="174" class="main light">MCP over stdio</text>
+  <text x="376" y="205" class="sub">Search and preview</text>
+  <text x="376" y="231" class="sub">Confirm with a digest</text>
+  <path d="M376 254h232" stroke="#44605d"/>
+  <text x="376" y="295" class="main light">Session hooks</text>
+  <text x="376" y="325" class="sub">Load goals, recall notes</text>
+  <text x="376" y="351" class="sub">Refresh the index</text>
+  <path class="wire" d="M282 184H338M282 324H338M646 184H704M646 324H704"/>
+  <g fill="#006d5d" id="arrows">
+    <path d="M280 184l12-7v14zM340 184l-12-7v14zM280 324l12-7v14zM340 324l-12-7v14z"/>
+    <path d="M644 184l12-7v14zM706 184l-12-7v14zM644 324l12-7v14zM706 324l-12-7v14z"/>
+  </g>
+  <rect x="716" y="134" width="328" height="100" rx="16" fill="#daf0e7"/>
+  <text x="739" y="176" class="main">Markdown originals</text>
+  <text x="739" y="207" class="small">Project files with sources</text>
+  <path class="wire" d="M741 241v23" marker-end="url(#tip)"/>
+  <text x="761" y="260" class="small">Rebuild on change</text>
+  <rect x="716" y="274" width="328" height="100" rx="16" fill="#fdeac8"/>
+  <text x="739" y="316" class="main">SQLite cache</text>
+  <text x="739" y="347" class="small">FTS5 and optional vectors</text>
+  <path d="M36 409H1044" stroke="#829b93" stroke-width="2" stroke-dasharray="5 6"/>
+  <rect x="36" y="440" width="189" height="48" rx="24" fill="#e2e9e1"/>
+  <text x="131" y="470" class="caps" text-anchor="middle">PROJECT B</text>
+  <text x="255" y="459" class="main">Separate scope, notes and index</text>
+  <text x="255" y="488" class="small">Projects can reuse the local model weights. Searches stay within one project.</text>
+</svg>

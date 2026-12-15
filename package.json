@@ -1,0 +1,20 @@
+{
+  "name": "agent-memory-local",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "description": "Local project memory, evidence-linked Markdown, hybrid retrieval and agent integrations",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "doctor": "node cli.mjs doctor",
+    "pack:local": "node scripts/package.mjs",
+    "demo": "node scripts/demo.mjs",
+    "check:release": "node scripts/check-release.mjs",
+    "check:git": "node scripts/check-release.mjs --git"
+  },
+  "license": "Apache-2.0",
+  "author": "AgentMemory contributors"
+}

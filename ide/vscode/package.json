@@ -1,0 +1,63 @@
+{
+  "name": "agent-memory-view",
+  "displayName": "AgentMemory · 项目记忆",
+  "publisher": "local-agent-memory",
+  "description": "在资源管理器查看当前项目的目标、进度和来源，不执行工作区脚本。",
+  "version": "0.2.1",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:memory/project.md",
+    "onStartupFinished"
+  ],
+  "main": "./extension.cjs",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentMemory.show",
+        "title": "AgentMemory · 查看项目记忆"
+      },
+      {
+        "command": "agentMemory.refresh",
+        "title": "AgentMemory · 重新加载",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "agentMemory.outline",
+          "name": "项目记忆",
+          "when": "agentMemory.hasContext",
+          "visibility": "visible"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "agentMemory.refresh",
+          "when": "view == agentMemory.outline",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "license": "Apache-2.0",
+  "author": "AgentMemory contributors"
+}

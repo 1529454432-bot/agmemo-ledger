@@ -1,0 +1,7 @@
+AgentMemory
+Copyright 2026 AgentMemory contributors
+
+AgentMemory includes the command-line tools, client adapters, tests,
+documentation, demonstration artwork and the optional editor extension.
+Third-party runtimes and model weights are distributed separately.
+See THIRD_PARTY.md for references.
