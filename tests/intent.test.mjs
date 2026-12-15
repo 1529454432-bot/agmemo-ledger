@@ -135,3 +135,29 @@ test('the scope of a choice may be limited to the present conversation',()=>{
     '就按方案 B 来，先别写回。','现在只读。就按方案 C 来。','只读测试，先把这个决定记下来。'
   ])assert.ok(['NO_WRITE','READ_ONLY'].includes(policy(text).code),text)
 })
+
+test('asking for a note is separate from adopting its contents as a personal decision',()=>{
+  for(const text of [
+    '把刚才确认的选择写进记忆库。','请把这次的决定记录到记忆库里。','把项目更新补写进记忆库吧。',
+    '现在请写回上次确认的决定。','把这次谈下来的决定存到本地记忆。','帮我更新本地记忆。',
+    '请对照现有文档记录刚确认的设定。','帮我把之前已经拍板的事情补记到本地。',
+    '请把这次的修复补记到项目记忆。','把方案里的已验证事实写回去。','现在可以记录了。'
+  ]){
+    const info=policy(text)
+    assert.equal(info.durable,true,text)
+    assert.equal(info.explicit,false,text)
+  }
+  for(const text of [
+    '请把我们刚刚拍板的决定记进去。','请把我们刚刚确定的决定保存到项目记忆。',
+    '按照我刚刚拍板的方案记进项目记忆吧。','我刚决定用方案 C 了，你记下来吧。',
+    '现在请把我刚刚确认的内容记进项目记忆。','我们正式选定了第二套，把这条记录下来。'
+  ])assert.equal(explicitRequest(text),true,text)
+  for(const text of [
+    '上次有写回吗，怎么更新的？','你是怎么把这段内容记到记忆库的？','有更新本地记忆吗，怎么更新的',
+    '请说明怎么存到项目记忆。','举个例子，请把我刚刚确认的内容写回记忆。',
+    '我还没想好要不要记录。','上次是你把这个写回项目记忆的。','现在只读。刚才说要记录。'
+  ])assert.equal(policy(text).readOnly,true,text)
+  for(const text of ['我不需要你写回。','我决定选 B，但不需要你把这些记下来。','先别把这个补记到本地。就按第二套。']){
+    assert.equal(policy(text).code,'NO_WRITE',text)
+  }
+})

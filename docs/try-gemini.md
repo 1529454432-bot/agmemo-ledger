@@ -54,7 +54,9 @@ The hook examines the current speaker, sentence boundaries, negation, quoted exa
 
 > 就用方案 B，按这个定稿。请对照 README.md 核实，按项目交接规则记录这次选择。告诉我预览和保存的实际状态。如果遇到拒绝，请告诉我原始原因码并停止。
 
-在下一次提问前执行 `node cli.mjs receipt -p demo`。上层数字是该会话的累计次数，`currentTurn` 只统计最近一轮，旧会话可能为空。初次成功写入通常有两次 `recordAttempts`、一次 `previews` 和一次 `saves`。核对工具返回的 `saved` 和实际文件。`unreported` 表示有调用还没收到匹配的结果，不能据此断言审批被拒。`node cli.mjs events -p demo` 可看各原因的近期计数。
+“请把刚才确认的选择写进记忆库”表示要求补记，仍须核对证据。只有本轮明确接受方案，或说明是自己已经拍板的选择，才可以标成用户要求。
+
+在下一次提问前执行 `node cli.mjs receipt -p demo`。上层数字是该会话的累计次数，`currentTurn` 只统计最近一轮，旧会话可能为空。初次成功写入通常有两次 `recordAttempts`、一次 `previews` 和一次 `saves`。核对工具返回的 `saved` 和实际文件。`unreported` 表示有调用还没收到匹配的结果，此时 `resultNotice` 显示 `RESULT_UNREPORTED`，不能据此断言审批被拒。`node cli.mjs events -p demo` 可看各原因的近期计数。
 
 拒绝时，钩子给客户端返回带 `AM_` 前缀的原因码和说明。`lastRejection` 会保留最近一次未完成记录的简短原因、时间和阶段。`stage` 为 `preview` 或 `confirm`，`inCurrentTurn` 为 `false` 说明这次拒绝来自上一轮或更早。`null` 表示没有可靠的轮次信息。无法安全绑定某项目会话时只在钩子中说明，不把记录写到其他会话。
 

@@ -162,9 +162,13 @@ test('a previous callback does not stop the next turn or credit a save to the wr
   assert.equal(receipt(a).saves,0)
   assert.deepEqual(before(decision,choice),{})
   const pending=receipt(a)
+  assert.equal(pending.resultNotice?.code,'RESULT_UNREPORTED')
+  assert.match(pending.resultNotice.reason,/未收到|没有收到/)
+  assert.equal(pending.lastRejection,null)
   assert.deepEqual(pending.currentTurn,{recordAttempts:1,previews:0,saves:0,rejected:0,unreported:1})
   hook('PostToolUse',decision,{...tool(choice),result:{content:[{text:'{"status":"preview"}'}]}})
   hook('PostToolUse',decision,{...tool(choice),result:{status:'preview'}})
+  assert.equal(receipt(a).resultNotice,null)
   assert.deepEqual(receipt(a).currentTurn,{recordAttempts:1,previews:1,saves:0,rejected:0,unreported:0})
   const confirmed={...choice,confirm:'2'.repeat(32)}
   assert.deepEqual(before(decision,confirmed),{})
@@ -218,4 +222,15 @@ test('without the optional encoder the reason is explicit and an uncertain choic
   denied(before(indirect,sample),'SEMANTIC_UNAVAILABLE')
   begin(decision)
   assert.deepEqual(before(decision,choice),{})
+})
+
+test('a direct note task can use checked evidence without granting a user claim from the tool',t=>{
+  const {begin,before}=work(t)
+  const capture='请把这次的决定记录到记忆库里。'
+  assert.match(JSON.stringify(begin(capture)),/kind=verified/)
+  assert.deepEqual(before(capture,sample),{})
+  denied(before(capture,choice),'UNCONFIRMED_REQUEST')
+  const adoption='把我们刚才已拍板的决定记进去。'
+  begin(adoption)
+  assert.deepEqual(before(adoption,choice),{})
 })
