@@ -8,6 +8,10 @@ If the repository's **Security → Report a vulnerability** option is available,
 
 ## Know the boundary
 
+A bound client can preflight up to eight candidates in one turn. The current agent may correct selected fields before submitting an item. Corrections are limited to zero, one or two per item and rotate the candidate token. A formal refusal cannot be retried. An explicit privacy or permission denial stops the turn. Never share tokens, digests or original private text. The client itself and its model may already have seen material submitted for preflight.
+
+The hub exposes installation defaults with a scoped preview. Standalone project management only edits that project. Keep the local manager URL private. The local CLI and anyone controlling the machine can act on the files and change these settings. Neither the model nor the MCP interface has a settings tool. The settings cannot permit credentials, cross-project sources or replay after a denial. Detection is heuristic. Redact private details before submitting a candidate.
+
 Writeback checks use a project-local, expiring preflight. Tool results can be missing or malformed. A configured hook is no guarantee of a trusted or completed invocation. Selected command callbacks are inspected locally for a known test command and structured exit code. For a direct Node test run, a complete, consistent test report can also suggest review when only output text is available. Neither signal proves a finding or grants permission. Command lines and output are excluded from diagnostic storage. The optional one-shot assessment sends the reviewed summary, source label and a few classification fields to the pinned endpoint only after a separate confirmation. It has no write or approval tool. See [writeback checks](docs/writeback.md).
 
 - Markdown files in each project are the originals. They may be tracked by Git. The installation registry contains absolute paths. Its SQLite caches contain text, search terms, references and optionally vectors. Files are unencrypted. Use a trusted local account.

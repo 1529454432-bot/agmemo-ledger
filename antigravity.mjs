@@ -9,7 +9,7 @@ import {beginRecent,endRecent,recall} from './lib/recent.mjs'
 import {invitation,endActivity} from './lib/session.mjs'
 import {instruction,policy,writer,serverName,classification,userText,infer} from './lib/policy.mjs'
 import {deny} from './lib/rejections.mjs'
-import {checkWrite} from './lib/writeback.mjs'
+import {checkEvent} from './lib/writeback.mjs'
 import {beginOutcome,observeTool,closeReview,deferredGuide,completionGuide,taskContext,cacheResult} from './lib/outcomes.mjs'
 
 function message(content){return {systemMessage:{systemMessage:content}}}
@@ -39,7 +39,7 @@ function checkTool(input,edit,info,sig,pre,p,plan){
     if(pre&&!args)return 'BAD_ARGUMENTS'
     if(pre&&info.code&&!['QUESTION','NO_TASK'].includes(info.code)&&s.sig!==sig)return info.code
     const id=input.toolCall.id??input.toolCall.toolCallId??'single'
-    return checkWrite(p,s,{sig,args,pre,id,input,plan})??false
+    return checkEvent(p,s,{sig,args,pre,id,input,plan})??false
   })
   return pre&&code!==false?deny(code||'STATE_UNAVAILABLE'):{}
 }
@@ -131,7 +131,7 @@ async function handle(input,p){
       beginRecent(p,'antigravity',sid,sig+':'+state.round,state.task?input.lastUserInput:null,Date.now(),state.task)
     }catch{}
     if(state?.deferred)injectSteps.push(message(deferredGuide))
-    if(intent.durable||intent.researchResult)injectSteps.push(message(instruction(p)+classification(input.lastUserInput,intent)+'若工具被拒绝，告知用户原因码并停止本轮写回。'))
+    if(intent.durable||intent.researchResult)injectSteps.push(message(instruction(p)+classification(input.lastUserInput,intent)+'报告具体原因和处理入口，仅继续获准的独立项。'))
     const offer=state&&!intent.readOnly&&!intent.choiceIssue?invitation(p,'antigravity',sig,edit):''
     if(offer)injectSteps.push(message(offer))
     return injectSteps.length?{injectSteps}:{}

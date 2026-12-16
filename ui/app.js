@@ -260,7 +260,8 @@ function categorySettings(){
     return el('label','option',input,el('b','',label),el('small','',notes[value]))
   })
   controls.push(el('p','hint','所有类别都遵守只读和禁止记录的要求。偏好和决定需明确表达。缓存设置独立生效。'))
-  if(data.writeback&&typeof writebackPanel!=='undefined')controls.push(button('写回与复核设置',writebackPanel.rules,'org-text','rules'))
+  if(data.writeback&&typeof writebackPanel!=='undefined')controls.push(button('写回与复核设置',writebackPanel.rules,'org-text','rules'),
+    button('隐私与写入设置',writebackPanel.privacy,'org-text','shield'))
   const choose=()=>{
     const category=dialog.querySelector('input[name=category]:checked').value
     if(category===data.category)return dialog.close()
@@ -360,7 +361,9 @@ function diagnostics(){
     entries.push(facts([['最近会话',clients[r.client]+' · '+stamp(r.updatedAt)],['本轮写回',r.currentTurn?
       '已保存 '+r.currentTurn.saves+' · 未报告 '+r.currentTurn.unreported:'暂无调用统计']]))
     for(const reason of [r.resultNotice,r.lastRejection])if(reason){
-      entries.push(el('p','code',reason.code),el('p','',reason.reason))
+      entries.push(el('p','code','AM_'+reason.code),el('p','',reason.reason))
+      if(reason.action)entries.push(el('p','',reason.action))
+      if(reason.route==='privacy'&&typeof writebackPanel!=='undefined')entries.push(button('隐私与写入设置',writebackPanel.privacy,'org-text','shield'))
     }
   }else entries.push(el('p','','暂无近期会话回执。'))
   modal('写回诊断',entries,[button('完成',()=>dialog.close(),'outline')])

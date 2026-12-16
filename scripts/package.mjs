@@ -7,6 +7,7 @@ import {home,trustedPath,requireThat,hash} from '../lib/base.mjs'
 import {zip} from './zip.mjs'
 
 const allowed=[
+  'lib/feedback.mjs','lib/preflight.mjs','tests/preflight.test.mjs','tests/batch-client.mjs','tests/admission-settings.test.mjs','tests/admission-eval.test.mjs',
   'lib/temporary.mjs','lib/study.mjs','tests/window.test.mjs','tests/research.test.mjs',
   'lib/outcomes.mjs','lib/writeback.mjs','tests/outcomes.test.mjs',
   'lib/writeback-admin.mjs','lib/evidence.mjs','tests/diagnosis.test.mjs','tests/continuity.test.mjs',

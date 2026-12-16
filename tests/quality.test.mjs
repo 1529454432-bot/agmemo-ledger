@@ -81,3 +81,75 @@ test('only a local review of a current, closed receipt can label quality, with a
   assert.equal((await send()).writeback.quality.falseBlock.rate,1)
   assert.equal((await send()).writeback.recent[0].status,'blocked')
 })
+
+test('rolling diagnostics count distinct corrected candidates, confirmed saves, manual work and formal denials separately',async t=>{
+  const {pair,result,rootCause,profile}=await import('./batch-client.mjs')
+  const {a,b,start,call,save,stop,before}=pair(t,'codex')
+  const report=(at=Date.now())=>writebackStatus(a,at).insights
+  assert.equal(report().corrections.rate,null)
+  assert.equal(report().intervention.rate,null)
+  start()
+  const plan=call({candidates:[profile,{...result,ref:'old.md'},{...rootCause,ref:'absent.md'}]})
+  const good=call({candidates:[result],revise:plan.items[1].candidate}).items[0]
+  const exhausted=call({candidates:[{...rootCause,ref:'missing.md'}],revise:plan.items[2].candidate}).items[0]
+  assert.equal(exhausted.status,'review')
+  save(result,good.candidate)
+  assert.equal(report().candidates,0)
+  stop()
+  const receipt=writebackStatus(a).recent[0]
+  const initial=report()
+  assert.equal(initial.candidates,3)
+  assert.deepEqual(initial.corrections,{items:2,attempts:2,ready:1,saved:1,rate:0.5})
+  assert.equal(initial.intervention.pending,2)
+  assert.equal(initial.intervention.handled,0)
+  assert.equal(initial.intervention.rate,2/3)
+  assert.equal(initial.reasons.find(r=>r.code==='INVALID_REFERENCE').items,2)
+  assert.equal(initial.reasons.find(r=>r.code==='UNCONFIRMED_REQUEST').items,1)
+  assert.equal(initial.refused,0)
+  const choice={action:'scope',choice:'task',id:receipt.items[0].id}
+  writeback(a,choice,writeback(a,choice).confirm)
+  const backfill={action:'record',entry:rootCause,id:receipt.items[2].id}
+  writeback(a,backfill,writeback(a,backfill).confirm)
+  start('只读核对误差。')
+  before({candidates:[result]})
+  stop()
+  const current=report()
+  assert.equal(current.refused,1)
+  assert.equal(current.intervention.handled,2)
+  assert.equal(current.intervention.pending,0)
+  assert.equal(current.corrections.saved,1)
+  assert.equal(current.corrections.rate,0.5)
+  assert.equal(current.buckets.length,4)
+  assert.equal(current.buckets[3].refused,1)
+  assert.equal(current.buckets[3].corrected,2)
+  assert.equal(report(Date.now()+7*3600000).buckets[2].refused,1)
+  assert.equal(report(Date.now()+day+1).candidates,0)
+  assert.equal(writebackStatus(b).insights.candidates,0)
+  assert.doesNotMatch(JSON.stringify(current),/fig\.md|热场|量纲|old\.md|alpha|图表/)
+})
+test('diagnostics exclude cached, open and unknown outcomes, and rule hints use human judgments without mutating defaults',async t=>{
+  const {insights}=await import('../lib/quality.mjs')
+  const {a}=fixture(t)
+  const now=Date.now()
+  const revised={id:randomUUID(),reason:'verified',preflight:'ready',firstCode:'INVALID_REFERENCE',corrections:2,
+    status:'saved',version:randomUUID(),target:'progress'}
+  const row={at:now,closed:true,status:'saved',items:[revised]}
+  const stats=insights([row,{...row,layer:'stage'},{...row,closed:false},{...row,status:'unknown'},
+    {...row,at:now-86400001},{...row,at:now+1}],now)
+  assert.equal(stats.candidates,1)
+  assert.equal(stats.corrections.attempts,2)
+  assert.equal(stats.corrections.saved,1)
+  assert.equal(stats.corrections.rate,1)
+  assert.equal(stats.unknown,1)
+  assert.equal(stats.suggestions.length,0)
+  const before=writebackStatus(a).privacy
+  const no=turn(a,'refuse')
+  rate(a,'falseBlock',no.id,true)
+  const current=writebackStatus(a)
+  assert.equal(current.quality.falseBlock.positive,1)
+  assert.ok(current.insights.suggestions.some(s=>s.metric==='falseBlock'&&s.route==='diagnostics'))
+  assert.doesNotMatch(JSON.stringify(current.insights.suggestions),/关闭|绕过|放行|token|confirm|values/i)
+  assert.deepEqual(current.privacy,before)
+  rate(a,'falseBlock',no.id,null)
+  assert.deepEqual(writebackStatus(a).insights.suggestions,[])
+})

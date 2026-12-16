@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 · Local preview
+
+- Preflight independent findings in Codex and Antigravity. Receive bilingual reasons, field names and next steps without returning rejected text. Review and confirm each eligible item separately.
+- Allow bounded corrections before submission. Bind them to the original item, session, client, project and current settings. Keep permission denials final.
+- Distinguish task instructions, project conventions and personal preferences. Add installation defaults, project overrides, scope review and 24-hour diagnostics in the local manager.
+- Extend optional second opinions to selected preflight problems. A separately confirmed reviewer can recommend a next step. Only the local user can approve a manual backfill or settings change.
+- Reconnect clients after reviewing generated rule updates. See the [writeback guide](docs/writeback.md) and [synthetic regression suite](tests/admission-eval.test.mjs).
+
 ## 0.11.0 · Preview
 
 - Introduce Agmemo Ledger as the public project name. Existing AgentMemory commands, integration identifiers and local data paths stay compatible.

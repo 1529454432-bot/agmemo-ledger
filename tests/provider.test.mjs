@@ -234,3 +234,45 @@ test('a manual comparative research audit binds each source and never reads an e
   assert.deepEqual(versions(a),[])
   assert.equal(writebackStatus(a).pending,1)
 })
+
+test('optional preflight review transmits only approved facts and labels, and cannot submit a correction',async t=>{
+  const {pair,result,rootCause,profile}=await import('./batch-client.mjs')
+  const {audit}=await import('../lib/outcome-audit.mjs')
+  const {writebackStatus,writeback}=await import('../lib/writeback-admin.mjs')
+  const {a,start,call,stop}=pair(t,'antigravity')
+  start()
+  call({candidates:[{...result,source:'用户要求的图注'},profile,{...rootCause,summary:'记录转交至 fixture@example.invalid。'}]})
+  stop()
+  const items=writebackStatus(a).recent[0].items
+  const facts={id:items[0].id,summary:result.summary,source:result.source,ref:result.ref}
+  const advice={verdict:'review',missing:[],reason:'现有数据支持实验事实，用户意图仍待核对。',assessment:'possible_false_positive',next:'check_facts'}
+  let response=advice
+  const {options,calls}=await fake(t,res=>respond(res,response))
+  const {pin}=configure(a,options)
+  const apply=r=>writeback(a,r,writeback(a,r).confirm)
+  await assert.rejects(audit(a,pin,facts))
+  apply({action:'settings',values:{auditEnabled:true}})
+  set(a,{mode:'session',dailyCalls:4})
+  for(const x of items.slice(1))await assert.rejects(audit(a,pin,{...facts,id:x.id}))
+  const plan=await audit(a,pin,facts)
+  assert.match(plan.preview,/UNCONFIRMED_REQUEST/)
+  assert.doesNotMatch(plan.preview,/fixture@|用户要求的图注|grid\.md/)
+  apply({action:'privacy',scope:'project',values:{maxCorrections:0}})
+  await assert.rejects(audit(a,pin,facts,plan.confirm))
+  assert.equal(calls.length,0)
+  const review=async()=>audit(a,pin,facts,(await audit(a,pin,facts)).confirm)
+  assert.deepEqual(await review(),{status:'advisory',...advice})
+  assert.equal(calls.length,1)
+  const entry=JSON.parse(calls[0].body.messages[1].content).entries[0]
+  assert.deepEqual(entry.preflight,{code:'UNCONFIRMED_REQUEST',field:'source'})
+  assert.doesNotMatch(JSON.stringify(entry),/fixture@|用户要求的图注|grid\.md|alpha|candidate/)
+  response={...advice,next:'allow'}
+  await assert.rejects(review())
+  response={...advice,assessment:'approved'}
+  await assert.rejects(review())
+  response={...advice,action:'record'}
+  await assert.rejects(review())
+  assert.equal(calls.length,4)
+  assert.equal(writebackStatus(a).pending,3)
+  assert.deepEqual(versions(a),[])
+})

@@ -44,7 +44,7 @@ Use a separate test workspace. Keep the normal client permissions. Put two ficti
 
 > Let's go with option B. Check README.md and use the project handoff rule to remember this choice. Report the actual preview and save results. Stop on a denial and tell me the exact reason code.
 
-Review each requested action. Check the resulting `memory/decisions.md` and run `node cli.mjs receipt --project demo` in the tool directory. A fresh successful write normally has two `currentTurn.recordAttempts`, one `previews` and one `saves`. Only the tool response `saved` confirms an append. A duplicate or a conflict does not append. If a tool is declined or unavailable, preserve that choice. Do not edit a note to simulate success.
+Review each requested action. Check the resulting `memory/decisions.md` and run `node cli.mjs receipt --project demo` in the tool directory. A batch preflight uses `candidates`. Its `items` show what to review, correct or skip. The preflight itself never appends. A fresh successful write normally has two `currentTurn.recordAttempts`, one `previews` and one `saves`. Only the tool response `saved` confirms an append. A duplicate or a conflict does not append. If a tool is declined or unavailable, preserve that choice. Do not edit a note to simulate success.
 
 The hook examines the current speaker, sentence boundaries, negation, quoted examples, questions and tentative proposals. Explicit choices work without embeddings. Some indirect Chinese choices are checked against positive and negative examples with the existing local encoder. Inconclusive cases stop. This is a fallible classification aid. The client remains responsible for permissions and the agent must check the evidence.
 
@@ -56,12 +56,16 @@ The hook examines the current speaker, sentence boundaries, negation, quoted exa
 
 “请把刚才确认的选择写进记忆库”表示要求补记，仍须核对证据。只有本轮明确接受方案，或说明是自己已经拍板的选择，才可以标成用户要求。
 
-在下一次提问前执行 `node cli.mjs receipt -p demo`。上层数字是该会话的累计次数，`currentTurn` 只统计最近一轮，旧会话可能为空。初次成功写入通常有两次 `recordAttempts`、一次 `previews` 和一次 `saves`。核对工具返回的 `saved` 和实际文件。`unreported` 表示有调用还没收到匹配的结果，此时 `resultNotice` 显示 `RESULT_UNREPORTED`，不能据此断言审批被拒。`node cli.mjs events -p demo` 可看各原因的近期计数。
+在下一次提问前执行 `node cli.mjs receipt -p demo`。上层数字是该会话的累计次数，`currentTurn` 只统计最近一轮，旧会话可能为空。批量预检不计入正式写回次数。先查看 `outcome.items` 的分项状态、`code` 与 `corrections`。初次成功写入通常有两次 `recordAttempts`、一次 `previews` 和一次 `saves`。核对工具返回的 `saved` 和实际文件。`unreported` 表示有调用还没收到匹配的结果，此时 `resultNotice` 显示 `RESULT_UNREPORTED`，不能据此断言审批被拒。`node cli.mjs events -p demo` 可看各原因的近期计数。
 
-拒绝时，钩子给客户端返回带 `AM_` 前缀的原因码和说明。`lastRejection` 会保留最近一次未完成记录的简短原因、时间和阶段。`stage` 为 `preview` 或 `confirm`，`inCurrentTurn` 为 `false` 说明这次拒绝来自上一轮或更早。`null` 表示没有可靠的轮次信息。无法安全绑定某项目会话时只在钩子中说明，不把记录写到其他会话。
+拒绝时，钩子给客户端返回带 `AM_` 前缀的原因码和说明。`lastRejection` 会保留最近一次未完成记录的简短原因、时间和阶段。`stage` 为 `preflight`、`preview` 或 `confirm`，`inCurrentTurn` 为 `false` 说明这次拒绝来自上一轮或更早。`null` 表示没有可靠的轮次信息。无法安全绑定某项目会话时只在钩子中说明，不把记录写到其他会话。
 
 | 回执中的常见原因码 | 如何理解 |
 | --- | --- |
+| `LOCAL_PATH`、`PERSONAL_DATA` | 本机路径不能原样保存，疑似联系方式仅可手工脱敏复核。查看「写回诊断 → 隐私与写入设置」。 |
+| `REFERENCE_SCOPE` | 引用不在允许范围内，不能从项目外或私有目录补证。 |
+| `CONVENTIONS_DISABLED`、`CORRECTION_DISABLED`、`CORRECTION_LIMIT` | 项目约定未开启、修正已停用或修正名额已用完。查看「隐私与写入设置」，旧请求不重放。 |
+| `CANDIDATE_STALE` | 分项凭证已使用、失效、跨会话或内容变化。先核对回执，停止本次写回。 |
 | `NO_WRITE`、`READ_ONLY`、`OPERATION_LIMIT` | 分别表示本轮有限制留存的要求、只读要求或工具与改动限制。整轮遵守限制。 |
 | `QUESTION`、`TENTATIVE`、`REPORTED` | 仍在询问、讨论或转述，不当作已做出的决定。 |
 | `RESEARCH_RESULT_ONLY`、`RESEARCH_EVIDENCE` | 研究成果的类别不合适，或摘要缺少可核对的方法与具体结果。停止本轮写回。 |

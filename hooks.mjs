@@ -7,7 +7,7 @@ import {stdinText} from './lib/service.mjs'
 import {policy,infer,instruction,writer,classification} from './lib/policy.mjs'
 import {update,bump} from './lib/turns.mjs'
 import {deny} from './lib/rejections.mjs'
-import {checkWrite} from './lib/writeback.mjs'
+import {checkEvent} from './lib/writeback.mjs'
 import {beginOutcome,blockTurn,observeTool,interrupt,closeReview,deferredGuide,completionGuide,cacheResult,taskContext} from './lib/outcomes.mjs'
 import {discover} from './lib/setup.mjs'
 import {beginRecent,endRecent,recall} from './lib/recent.mjs'
@@ -28,7 +28,7 @@ function block(code){
   return {hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:deny(code).reason}}
 }
 function review(input,p,edit,sig,pre){
-  const code=edit(s=>checkWrite(p,s,{sig,pre,args:input.tool_input,id:valid(input.tool_use_id)?input.tool_use_id:null,
+  const code=edit(s=>checkEvent(p,s,{sig,pre,args:input.tool_input,id:valid(input.tool_use_id)?input.tool_use_id:null,
     input:{result:input.tool_response,error:input.error},plan:input.permission_mode==='plan'} )??false)
   return pre&&code!==false?block(code||'STATE_UNAVAILABLE'):{}
 }
