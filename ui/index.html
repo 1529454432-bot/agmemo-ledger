@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentMemory · 项目记忆</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/organize.css">
+<link rel="stylesheet" href="/writeback.css">
+<link rel="stylesheet" href="/research.css">
+<script defer src="/knowledge.js"></script>
+<script defer src="/organize.js"></script>
+<script defer src="/writeback.js"></script>
+<script defer src="/research.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <a id="toHub" href="/" hidden title="返回记忆中心" aria-label="返回记忆中心"><span data-icon="back"></span>记忆中心</a>
+  <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#175644"/><path d="m7 22 11 6 11-6M7 17.5l11 6 11-6" stroke="#9ad5b3" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M6 13 18 6l12 7-12 6.6z" fill="#fcfff0"/></svg>AgentMemory</div>
+  <div class="project sensitive"><span data-icon="folder"></span><b id="project"></b></div>
+  <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索标题、正文或来源" aria-label="搜索记忆"><kbd>/</kbd></label>
+  <div class="tools">
+    <button id="refresh" title="刷新" aria-label="刷新"><span data-icon="refresh"></span></button>
+    <button id="mask" aria-label="隐藏内容" aria-pressed="false" title="隐藏内容"><span data-icon="eye"></span></button>
+    <button id="settings" class="outline" title="缓存设置" aria-label="缓存设置"><span data-icon="shield"></span><span id="mode">缓存设置</span></button>
+  </div>
+</header>
+<main>
+  <nav aria-label="记忆分类">
+    <h2>记忆库</h2><div id="layers"></div>
+    <button id="research" title="实验记录" aria-label="实验记录" hidden><span data-icon="flask"></span><span class="name">实验记录</span><span class="number" id="runCount"></span></button>
+    <button id="organize" title="整理与回顾" aria-label="整理与回顾" disabled><span data-icon="organize"></span><span class="name">整理与回顾</span><span class="number" id="reviewCount"></span></button>
+    <h2>长期分类</h2><div id="kinds"></div>
+    <div class="spacer"></div>
+    <button id="category" class="diag" title="项目写回规则" aria-label="项目写回规则"><span data-icon="rules"></span><span>写回规则<small id="categoryName">项目类别</small></span><span data-icon="chevron"></span></button>
+    <button id="diagnostics" class="diag" title="写回诊断" aria-label="写回诊断"><span data-icon="pulse"></span><span>写回诊断<small id="health">等待回执</small></span><span data-icon="chevron"></span></button>
+  </nav>
+  <section class="feed" aria-label="记忆列表">
+    <div class="feedhead"><button id="filters" aria-label="显示分类" title="显示分类"><span data-icon="menu"></span></button>
+      <h1 id="heading">全部记忆</h1><span id="total"></span><span class="spacer"></span>
+      <select id="filter" aria-label="筛选状态"></select>
+      <button id="order" title="按时间排序" aria-label="按时间排序"><span data-icon="sort"></span></button>
+    </div>
+    <div id="items"></div>
+    <div id="cachetools"><button id="compact"><span data-icon="compress"></span>压缩话题</button><button id="clear"><span data-icon="trash"></span>清空临时</button></div>
+  </section>
+  <article id="detail" aria-label="记忆详情"></article>
+  <section id="workspace" aria-label="整理与回顾" hidden></section>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle">
+  <div class="dialoghead"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭"><span data-icon="x"></span></button></div>
+  <div id="dialogbody"></div>
+  <div id="dialogerror" role="alert"></div>
+  <div id="dialogactions"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

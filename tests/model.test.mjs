@@ -6,9 +6,12 @@ import {home} from '../lib/base.mjs'
 import {getEncoder,dimension,dot,tokenizer} from '../lib/embed.mjs'
 import {search} from '../lib/search.mjs'
 import {status} from '../lib/store.mjs'
-import {fixture} from './helpers.mjs'
+import {fixture,sample} from './helpers.mjs'
 const runtime=path.join(home,'runtime')
 const skip=!fs.existsSync(path.join(runtime,'model.onnx'))
+// Exercise the private fallback (including short-lived hooks). Shared inference
+// has separate integration coverage in a disposable installation in pool.test.
+process.env.AGENT_MEMORY_SHARED_MODEL='0'
 test('native Chinese model: unit vectors, sensible ordering, no provider needed',{skip},async()=>{
   const enc=await getEncoder()
   assert.equal(process.env.ORT_DISABLE_TELEMETRY,'1')
@@ -47,7 +50,7 @@ test('local intent inference handles indirect commitments but cannot overrule bo
   fs.cpSync(runtime,path.join(dir,'runtime'),{recursive:true})
   function event(name,text){
     const payload={hookEventName:name,conversationId:'synthetic',cwd:a.root,workspacePaths:[a.root],lastUserInput:text,
-      invocationNum:0,toolCall:{name:'mcp_agent_memory_alpha_memory_record',args:{kind:'request',source:'用户决定'}}}
+      invocationNum:0,toolCall:{name:'mcp_agent_memory_alpha_memory_record',id:'sample',args:{...sample,kind:'request',source:'用户决定'}}}
     return JSON.parse(run('antigravity',['--project',a.id],JSON.stringify(payload)))
   }
   for(const text of ['月票图案我投给第二套。','我最后还是把这一票投向了后者。','我这票归第二套，核对文档吧。']){

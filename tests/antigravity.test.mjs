@@ -11,7 +11,7 @@ function client(t){
   const f=fixture(t)
   const base={cwd:f.a.root,workspacePaths:[f.a.root],conversationId:'PRIVATE_SESSION_ID',rootConversationId:'PRIVATE_SESSION_ID',invocationNum:0,lastUserInput:'本轮长期约定涉及护甲与补给 INPUT_DO_NOT_RETAIN'}
   const hook=(hookEventName,extra={})=>JSON.parse(f.run('antigravity',['--project','alpha'],JSON.stringify({...base,hookEventName,...extra})))
-  const tool={toolCall:{name:'mcp_agent_memory_alpha_memory_record',args:{text:'TOOL_DO_NOT_RETAIN'}}}
+  const tool={toolCall:{name:'mcp_agent_memory_alpha_memory_record',args:{...sample,source:'TOOL_DO_NOT_RETAIN'}}}
   const idle={terminationReason:'NO_TOOL_CALL',executionNum:0,fullyIdle:true,continuationActive:false}
   return {...f,hook,base,tool,idle}
 }
@@ -26,9 +26,11 @@ test('Antigravity loads current notes once, retrieves selectively, and does not 
   assert.doesNotMatch(JSON.stringify(info),/INPUT_DO_NOT_RETAIN|装备更换网格/)
   assert.deepEqual(hook('PreInvocation',{invocationNum:1}),{})
   assert.deepEqual(hook('PreToolUse',tool),{})
-  assert.deepEqual(hook('PostToolUse',{...tool,result:'{"status":"preview","other":"REPLY_DO_NOT_RETAIN"}'}),{})
-  assert.deepEqual(hook('PreToolUse',tool),{})
-  assert.deepEqual(hook('PostToolUse',{...tool,result:'{"status":"saved"}'}),{})
+  const confirm='f'.repeat(32)
+  const second={toolCall:{...tool.toolCall,args:{...tool.toolCall.args,confirm}}}
+  assert.deepEqual(hook('PostToolUse',{...tool,result:JSON.stringify({status:'preview',confirm,other:'REPLY_DO_NOT_RETAIN'})}),{})
+  assert.deepEqual(hook('PreToolUse',second),{})
+  assert.deepEqual(hook('PostToolUse',{...second,result:{status:'saved',file:'memory/decisions.md',project:'alpha'}}),{})
   assert.deepEqual(hook('Stop',idle),{})
   const expected=readNotes(a,{only:['decisions']}).map(r=>r.id)
   const receipt=verifyTurn(a,base.conversationId,base.lastUserInput,JSON.stringify([start,info]),expected)
@@ -82,12 +84,17 @@ test('no write on read-only, opt-out, secrets, malformed messages, or declined t
   assert.deepEqual(hook('Stop',idle),{})
 })
 test('document review never authorizes recording a user request, explicit preferences still work',t=>{
-  const {hook,tool}=client(t)
+  const {hook,tool,idle}=client(t)
   const fact={lastUserInput:'文档复核验证通过。这是本项目长期约定。根据价格表计算优惠价。'}
   assert.match(JSON.stringify(hook('PreInvocation',fact)),/kind=verified/)
-  const send=(prompt,args)=>hook('PreToolUse',{...prompt,toolCall:{...tool.toolCall,args}})
+  const send=(prompt,args)=>hook('PreToolUse',{...prompt,toolCall:{...tool.toolCall,args:{...sample,...args}}})
   assert.equal(send(fact,{kind:'request'}).decision,'deny')
+  assert.equal(send(fact,{kind:'verified'}).decision,'deny')
+  hook('Stop',{...fact,...idle})
+  hook('PreInvocation',fact)
   assert.equal(send(fact,{kind:'verified',source:'文档复核与用户确认的价格'}).decision,'deny')
+  hook('Stop',{...fact,...idle})
+  hook('PreInvocation',fact)
   assert.deepEqual(send(fact,{kind:'verified',source:'定价文档'}),{})
   const wish={lastUserInput:'我的长期偏好是浅色界面，以后请保持。'}
   hook('PreInvocation',wish)
@@ -108,6 +115,9 @@ test('ACP lazy MCP names respect the same project and leave unrelated tools alon
   const lazy=(name,tool,fields)=>({toolCall:{name:'call_mcp_tool',args:{ServerName:name,ToolName:tool,Arguments:fields}}})
   hook('PreInvocation')
   assert.deepEqual(hook('PreToolUse',lazy('agent_memory_alpha','memory_record',sample)),{})
+  assert.equal(hook('PreToolUse',lazy('agent_memory_alpha','memory_record',sample)).decision,'deny')
+  hook('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true,executionNum:0})
+  hook('PreInvocation')
   assert.deepEqual(hook('PreToolUse',lazy('agent_memory_alpha','memory_record',JSON.stringify(sample))),{})
   const read={lastUserInput:'只读，查看上次的进度'}
   hook('PreInvocation',read)
@@ -153,4 +163,37 @@ test('a read-only CLI receipt shows the latest session markers without creating 
   assert.equal(check().lastRecall,null)
   assert.equal(check().stopped,false)
   assert.equal(a.id,'alpha')
+})
+test('Antigravity research recognizes a replication question and limits it to verified outcomes',t=>{
+  const {hook,run,a,idle}=client(t)
+  run('cli',['category','research','-p','alpha','--apply'])
+  const args={...sample,kind:'verified',target:'mistakes',ref:'replication.md',source:'算例复算表',
+    summary:'复算边界算例后发现误差超过上界，已定位为末项符号错误。'}
+  fs.writeFileSync(path.join(a.root,args.ref),'边界算例，末项符号错误。')
+  const prompt={lastUserInput:'能否复现这个实验？'}
+  const tool=(changes={})=>({...prompt,toolCall:{name:'mcp_agent_memory_alpha_memory_record',args:{...args,...changes}}})
+  assert.match(JSON.stringify(hook('PreInvocation',prompt)),/研究.*verified/)
+  const record=changes=>{
+    const input=tool(changes)
+    assert.deepEqual(hook('PreToolUse',input),{})
+    const data=[...init,req(2,'tools/call',{name:'memory_record',arguments:input.toolCall.args})]
+    const reply=run('mcp',['--project','alpha','--client','antigravity'],data.map(v=>JSON.stringify(v)).join('\n')+'\n')
+    const result=JSON.parse(reply.split('\n').at(-1)).result
+    hook('PostToolUse',{...input,result})
+    return JSON.parse(result.content[0].text)
+  }
+  const preview=record({})
+  assert.equal(preview.status,'preview')
+  assert.equal(record({confirm:preview.confirm}).status,'saved')
+  assert.equal(diagnostics(a).saves,1)
+  assert.deepEqual(hook('Stop',{...idle,...prompt}),{})
+  hook('PreInvocation',prompt)
+  assert.match(hook('PreToolUse',tool({target:'decisions'})).reason,/RESEARCH_RESULT_ONLY/)
+  assert.match(hook('PreToolUse',tool()).reason,/TURN_RESTRICTED/)
+  assert.deepEqual(hook('Stop',{...idle,...prompt}),{})
+  hook('PreInvocation',prompt)
+  assert.match(hook('PreToolUse',tool({kind:'request'})).reason,/UNCONFIRMED_REQUEST/)
+  hook('Stop',{...idle,...prompt})
+  hook('PreInvocation',prompt)
+  assert.match(hook('PreToolUse',tool({confirm:'a'.repeat(32)})).reason,/STALE_PREVIEW/)
 })

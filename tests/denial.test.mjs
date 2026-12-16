@@ -131,16 +131,19 @@ test('turn gates distinguish missing, changed and late events and do not reuse 1
   assert.equal(receipt(a).lastRejection.stage,'confirm')
 })
 test('client rejections, duplicate and merge are visible without inventing an old rejection reason',t=>{
-  const {a,begin,hook,tool,before}=work(t)
-  begin(fact)
+  const {a,begin,hook,tool,before,end}=work(t)
   for(const [reply,code] of [
     [{result:'{"status":"duplicate"}'},'DUPLICATE'],
     [{result:'{"status":"needs_merge"}'},'NEEDS_MERGE'],
     [{error:'read failure PRIVATE_REASON'},'TOOL_ERROR']
   ]){
+    begin(fact)
     assert.deepEqual(before(fact),{})
     hook('PostToolUse',fact,{...tool(),...reply})
     assert.equal(receipt(a).lastRejection.code,code)
+    assert.equal(receipt(a).outcome.status,{DUPLICATE:'exists',NEEDS_MERGE:'review',TOOL_ERROR:'unknown'}[code])
+    denied(before(fact),'TURN_RESTRICTED')
+    end(fact)
   }
   const db=new DatabaseSync(path.join(path.dirname(databaseFile(a)),'turns.sqlite'))
   try{
@@ -166,7 +169,7 @@ test('a previous callback does not stop the next turn or credit a save to the wr
   assert.match(pending.resultNotice.reason,/未收到|没有收到/)
   assert.equal(pending.lastRejection,null)
   assert.deepEqual(pending.currentTurn,{recordAttempts:1,previews:0,saves:0,rejected:0,unreported:1})
-  hook('PostToolUse',decision,{...tool(choice),result:{content:[{text:'{"status":"preview"}'}]}})
+  hook('PostToolUse',decision,{...tool(choice),result:{content:[{text:JSON.stringify({status:'preview',confirm:'2'.repeat(32)})}]}})
   hook('PostToolUse',decision,{...tool(choice),result:{status:'preview'}})
   assert.equal(receipt(a).resultNotice,null)
   assert.deepEqual(receipt(a).currentTurn,{recordAttempts:1,previews:1,saves:0,rejected:0,unreported:0})
@@ -183,8 +186,7 @@ test('a previous callback does not stop the next turn or credit a save to the wr
 })
 
 test('error envelopes and quoted success text never count as a save',t=>{
-  const {a,hook,tool,before,begin}=work(t)
-  begin(fact)
+  const {a,hook,tool,before,begin,end}=work(t)
   for(const [result,code] of [
     [{isError:true,content:[{text:'预览已过期或内容发生变化，请重新核对'}]},'STALE_PREVIEW'],
     [{isError:true,content:[{text:'来源必须是项目内的公开代码、说明或测试文件'}]},'INVALID_REFERENCE'],
@@ -194,10 +196,12 @@ test('error envelopes and quoted success text never count as a save',t=>{
     [{status:'saved',project:'bravo'},'TOOL_ERROR'],
     [{message:'{"status":"saved"}'},'TOOL_ERROR']
   ]){
+    begin(fact)
     assert.deepEqual(before(fact),{})
     hook('PostToolUse',fact,{...tool(),result})
     assert.equal(receipt(a).lastRejection?.code,code)
     assert.equal(receipt(a).saves,0)
+    end(fact)
   }
 })
 test('project and state failures explain the affected check without blocking other MCP servers',t=>{
@@ -225,10 +229,12 @@ test('without the optional encoder the reason is explicit and an uncertain choic
 })
 
 test('a direct note task can use checked evidence without granting a user claim from the tool',t=>{
-  const {begin,before}=work(t)
+  const {begin,before,end}=work(t)
   const capture='请把这次的决定记录到记忆库里。'
   assert.match(JSON.stringify(begin(capture)),/kind=verified/)
   assert.deepEqual(before(capture,sample),{})
+  end(capture)
+  begin(capture)
   denied(before(capture,choice),'UNCONFIRMED_REQUEST')
   const adoption='把我们刚才已拍板的决定记进去。'
   begin(adoption)

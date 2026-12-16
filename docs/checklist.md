@@ -11,7 +11,7 @@ The preview has a [license](../LICENSE) under Apache-2.0 and [attribution](../NO
 
 ## Run locally for each candidate
 
-1. Start with a clean, committed checkout and no model or credentials. Run `node scripts/demo.mjs --en` and `node --test tests/*.test.mjs`. Expect three optional model tests to skip in this environment.
+1. Start with a clean, committed checkout and no model or credentials. Run `node scripts/demo.mjs --en` and `node --test tests/*.test.mjs`. Expect four optional model tests to skip in this environment.
 2. Run `node scripts/package.mjs` and `node scripts/check-release.mjs --git`. From a source ZIP run the latter without `--git`. Check the two file hashes in `dist/SHA256SUMS.txt` independently. The verifier compares ZIP contents, creates two disposable projects, checks client configuration previews, writes and isolation, and rebuilds from the archive.
 3. Inspect the Git file list, commits and author information. Look for private paths, user names, real project data, local configuration, model weights and binaries. Review the GIF visually. The automated check covers the current tree only.
 4. On Windows x64, optionally install the verified model into a separate test installation and run the tests again. Inspect an isolated VSIX installation. With explicit authorization and a safe workspace, check the [Gemini handoff](try-gemini.md) and client permissions.
@@ -26,7 +26,7 @@ The preview has a [license](../LICENSE) under Apache-2.0 and [attribution](../NO
 
 ## Known limits
 
-The Windows x64 model installer and Chinese retrieval examples provide limited coverage. Optional vectors depend on a compatible local runtime. The editor view lists headings. Context loading depends on the host client. An agent can misclassify a note or miss a milestone. The write tool only appends. Merging old notes requires review.
+The Windows x64 model installer and Chinese retrieval examples provide limited coverage. Optional vectors depend on a compatible local runtime. The editor view lists headings. Context loading depends on the host client. An agent can misclassify a note or miss a milestone. The MCP write tool only appends. Merging old notes requires review. Check the separate loopback manager on disposable data and verify that upgrading leaves topic caching disabled. Test private mode, lost or mismatched keys, stale confirmations and expiry before enabling temporary storage in a real workspace.
 
 ## 中文核对
 

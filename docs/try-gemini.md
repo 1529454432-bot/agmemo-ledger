@@ -64,6 +64,7 @@ The hook examines the current speaker, sentence boundaries, negation, quoted exa
 | --- | --- |
 | `NO_WRITE`、`READ_ONLY`、`OPERATION_LIMIT` | 分别表示本轮有限制留存的要求、只读要求或工具与改动限制。整轮遵守限制。 |
 | `QUESTION`、`TENTATIVE`、`REPORTED` | 仍在询问、讨论或转述，不当作已做出的决定。 |
+| `RESEARCH_RESULT_ONLY`、`RESEARCH_EVIDENCE` | 研究成果的类别不合适，或摘要缺少可核对的方法与具体结果。停止本轮写回。 |
 | `UNCONFIRMED_REQUEST` | 记录声称用户已拍板，当前输入缺少相应证据。不可直接改分类后重试。 |
 | `CHOICE_UNRESOLVED`、`SEMANTIC_UNAVAILABLE` | 间接表态的语义证据不足，或本地模型不可用。直接采纳选项无需模型。 |
 | `SENSITIVE_INPUT`、`SENSITIVE_RECORD` | 问题或拟记内容含疑似敏感字段、路径或原始对话。拒绝说明不会回显原文。 |

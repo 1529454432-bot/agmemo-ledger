@@ -49,6 +49,7 @@ test('no free-form target path, chat, forbidden reference, credential or unmarke
 test('temporary files stay in bound memory, progress keeps last review marker',t=>{
   const {a,run}=fixture(t)
   const entry={...sample,target:'progress',kind:'hypothesis',summary:'推测延迟可能会影响结果，使用相同数据做对照验证。'}
+  fs.writeFileSync(path.join(a.root,entry.ref),'延迟对比样例，同一数据使用两种通道。')
   const plan=JSON.parse(run('cli',['record'],JSON.stringify(entry)))
   assert.equal(plan.status,'preview')
   const finish=JSON.parse(run('cli',['record'],JSON.stringify({...entry,confirm:plan.confirm})))
@@ -74,4 +75,17 @@ test('two real writers cannot both commit stale previews',async t=>{
   assert.deepEqual(runs.map(r=>r.code).sort(),[0,1])
   assert.match(runs.find(r=>r.code===1).err,/核对|写入/)
   assert.equal(sourceSummary(a).active,6)
+})
+test('a concurrent confirmation must respect a held lock before reading the file being replaced',t=>{
+  const {a}=fixture(t)
+  const file=path.join(a.root,'memory','decisions.md')
+  const req={...sample,confirm:record(a,sample).confirm}
+  const read=fs.readFileSync
+  fs.writeFileSync(path.join(a.root,'memory','.agent-memory.lock'),'')
+  const guard=t.mock.method(fs,'readFileSync',(name,...args)=>{
+    if(name===file)throw Object.assign(Error('replacement in progress'),{code:'EBUSY'})
+    return read(name,...args)
+  })
+  try{assert.throws(()=>record(a,req),/写入/)}finally{guard.mock.restore()}
+  assert.equal(sourceSummary(a).active,5)
 })

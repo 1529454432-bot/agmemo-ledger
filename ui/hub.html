@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆中心 · AgentMemory</title>
+<link rel="stylesheet" href="/hub.css">
+<script defer src="/hub.js"></script>
+</head>
+<body>
+<header>
+  <div class="container bar">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#175644"/><path d="m7 22 11 6 11-6M7 17.5l11 6 11-6" stroke="#9ad5b3" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M6 13 18 6l12 7-12 6.6z" fill="#fcfff0"/></svg>
+      AgentMemory
+    </div>
+    <span class="local"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>仅限本机</span>
+    <button id="mask" aria-pressed="false" aria-label="隐藏项目名称" title="隐藏项目名称"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3 21 21"/></svg></button>
+    <button id="refresh" aria-label="刷新项目" title="刷新项目"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>刷新</span></button>
+  </div>
+</header>
+<main class="container">
+  <section class="intro" aria-labelledby="heading">
+    <div>
+      <h1 id="heading">记忆中心</h1>
+      <p>选择项目，查看和管理它的记忆。</p>
+    </div>
+    <svg class="drawing" viewBox="0 0 320 152" aria-hidden="true" fill="none">
+      <ellipse cx="166" cy="130" rx="119" ry="8" fill="#d5e2d7" opacity=".52"/>
+      <g stroke="#427560" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M56 81h22m-11-11v22M66 77l-5-5m13 13-4-4m-9 4 4-4m5-4 4-4" stroke="#94bba2"/>
+        <path d="M242 24q0 11-11 11 11 0 11 11 0-11 11-11-11 0-11-11Z" fill="#c9e2ca"/>
+        <path d="M85 55q0-6 6-6h42l10 9h85q5 0 5 6v60H85Z" fill="#83ae91"/>
+        <g transform="rotate(-12 160 90)">
+          <rect x="107" y="29" width="90" height="84" rx="6" fill="#efd9a5"/>
+          <path d="M120 41h20m-20 6h33" stroke="#9a7949"/>
+        </g>
+        <g transform="rotate(7 177 72)">
+          <rect x="135" y="22" width="83" height="89" rx="6" fill="#fdfdf5"/>
+          <path d="M148 39h22m-22 9h56m-56 9h44m-44 9h51" stroke="#8eaa96"/>
+          <path d="M187 22v21l7-5 7 5V22" fill="#a9cdbc"/>
+        </g>
+        <path d="M85 67h41l11 10h94v47q0 6-6 6H91q-6 0-6-6Z" fill="#accdb5"/>
+        <path d="M99 79q1-6 8-6h132q7 0 6 6l-11 45q-1 6-8 6H91q-5 0-5-5 3 0 5-6Z" fill="#dcecdc"/>
+        <path d="M148 103h32m-34 5h24" stroke="#75a38c"/>
+        <path d="M32 130h24m12 0h191m9 0h17" stroke="#91b09d"/>
+        <path d="M261 102c-3-19 9-32 19-34 0 17-6 28-19 34Zm-1 16c8-12 18-15 30-13-5 12-15 17-30 13Zm0 12c-2-22 4-38 13-51" fill="#c8dec9"/>
+      </g>
+    </svg>
+  </section>
+  <section class="directory" aria-label="项目列表">
+    <div class="controls">
+      <div class="filters" role="group" aria-label="项目状态">
+        <button data-view="all" aria-pressed="true">全部项目<span>0</span></button>
+        <button data-view="ready" aria-pressed="false">可打开<span>0</span></button>
+        <button data-view="unavailable" aria-pressed="false">待检查<span>0</span></button>
+      </div>
+      <div class="find">
+        <label class="search">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input type="search" id="search" autocomplete="off" aria-label="搜索项目" placeholder="搜索项目名称或 ID"><kbd>/</kbd>
+        </label>
+        <label class="sort">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10M3 11h7M3 16h4M17 5v14m-4-4 4 4 4-4"/></svg>
+          <select id="sort" aria-label="项目排序"><option value="time">最近更新</option><option value="name">项目名称</option></select>
+        </label>
+      </div>
+    </div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div id="cards"></div>
+    <div id="empty" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v12H3zM3 10h18"/></svg>
+      <h2></h2><p></p><button></button>
+    </div>
+    <footer>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>仅在打开项目后加载记忆内容。空闲 30 分钟后，管理页面会断开连接。</span>
+    </footer>
+  </section>
+</main>
+<template id="entry">
+  <button class="card">
+    <span class="top">
+      <svg class="folder" viewBox="0 0 64 56" aria-hidden="true" stroke-linejoin="round">
+        <path d="M5 9q0-4 4-4h16l5 6h24q4 0 4 4v32H5Z" fill="var(--back)" stroke="var(--edge)"/>
+        <rect x="11" y="12" width="40" height="28" rx="3" fill="#fff" stroke="var(--edge)" transform="rotate(-6 11 12)"/>
+        <rect x="14" y="13" width="40" height="28" rx="3" fill="#fff" stroke="var(--edge)" transform="rotate(5 14 13)"/>
+        <path d="M5 24q0-4 4-4h48q4 0 3 4l-4 23q-.5 4-5 4H9q-4 0-4-4Z" fill="var(--front)" stroke="var(--edge)"/>
+        <path d="M15 41h14" stroke="var(--edge)" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <span class="badge"></span>
+    </span>
+    <span class="identity"><strong></strong><span class="code"></span></span>
+    <span class="bottom">
+      <span class="date"></span>
+      <span class="action">管理记忆<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+    </span>
+  </button>
+</template>
+</body>
+</html>

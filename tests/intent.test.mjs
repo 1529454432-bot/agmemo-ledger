@@ -161,3 +161,37 @@ test('asking for a note is separate from adopting its contents as a personal dec
     assert.equal(policy(text).code,'NO_WRITE',text)
   }
 })
+test('only research projects recognize proof, counterexample and replication tasks as potential results',()=>{
+  for(const [input,original] of [
+    ['请证明这个定理。','NO_TASK'],['请给出一个最小反例。','NO_TASK'],['请推导这个公式。','NO_TASK'],
+    ['请复现实验并比较误差。','NO_TASK'],['这个命题对所有正整数都成立吗？','QUESTION'],
+    ['能否验证这个结论？','QUESTION'],['这个推导中有没有反例？','QUESTION'],
+    ['Can you prove this theorem?','QUESTION'],['Please reproduce the experiment.','NO_TASK'],
+    ['请问能否证明这个命题？','QUESTION'],['能不能给出更严谨的证明？','QUESTION'],
+    ['这个推导有没有问题？','QUESTION'],['这个证明有漏洞吗？','QUESTION'],['能不能举一个反例？','QUESTION'],
+    ['Can you show a counterexample?','QUESTION']
+  ]){
+    assert.equal(policy(input).code,original,input)
+    const result=policy(input,'research')
+    assert.equal(result.readOnly,false,input)
+    assert.equal(result.researchResult,true,input)
+    assert.equal(result.explicit,false,input)
+    assert.equal(result.durable,false,input)
+  }
+})
+test('research leaves refusals, discussion, quotations and explicit decisions separate',()=>{
+  for(const text of ['你觉得哪种证明方法更好？','你能解释一下什么是反例吗？','请问什么是数学证明？',
+    '改用反证法好吗？','请验证这个结论？不要记录。','只读。请验证这个结论。','请证明这个定理。密码=FAKE',
+    '只是讨论。请推导这个公式。','他说：“请证明这个定理。”','上次我们证明这个命题了吗？',
+    '举个例子，请推导这个公式。','能否先讨论如何证明这个问题？','我决定用这个证明方法吗？',
+    '请不要证明这个定理。','What is a counterexample?','How do I prove a theorem?',
+    '能否验证我的账号？','能否验证一下这份证件？','能否证明我的身份？','能否验证这个密码？',
+    '如果我要你证明某个猜想，会怎样？','Can you verify this password?']){
+    const info=policy(text,'research')
+    assert.equal(info.readOnly,true,text)
+    assert.ok(!info.researchResult,text)
+  }
+  const selected=policy('我决定采用第二种证明方法。','research')
+  assert.equal(selected.explicit,true)
+  assert.ok(!selected.researchResult)
+})

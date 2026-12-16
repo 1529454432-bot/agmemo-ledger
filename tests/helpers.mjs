@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {record} from '../lib/record.mjs'
 import {home,projects} from '../lib/base.mjs'
 
 // Private synthetic workspaces. Never write to a developer's actual project.
@@ -10,7 +11,7 @@ export function fixture(t) {
   const root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'AgentMemory 夹具 ')))
   const dir=path.join(root,'memory-home')
   fs.mkdirSync(dir)
-  for(const file of ['mcp.mjs','cli.mjs','hooks.mjs','antigravity.mjs','acp.mjs','lib'])fs.cpSync(path.join(home,file),path.join(dir,file),{recursive:true})
+  for(const file of ['mcp.mjs','cli.mjs','hooks.mjs','antigravity.mjs','acp.mjs','browse.mjs','lib','ui'])fs.cpSync(path.join(home,file),path.join(dir,file),{recursive:true})
   const registry={projects:{}}
   for(const [id,name,item] of [['alpha','游戏 a','补给恢复生命'],['bravo','造型 b','装备更换网格']]) {
     const cwd=path.join(root,name)
@@ -41,3 +42,29 @@ export const sample={title:'装备并行计时校验',target:'decisions',kind:'v
 export const req=(id,method,params={})=>({jsonrpc:'2.0',id,method,params})
 export const init=[req(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'0.1'}}),req(undefined,'notifications/initialized')]
 export const rpc=(run,messages,project='alpha',cwd)=>run('mcp',['--project',project],messages.map(m=>typeof m==='string'?m:JSON.stringify(m)).join('\n')+'\n',cwd).split('\n').map(l=>JSON.parse(l))
+
+export async function client(t,p){
+  const {manage}=await import('../lib/manager.mjs')
+  const srv=await manage(p)
+  t.after(()=>srv.close())
+  const {origin,hash}=new URL(srv.url)
+  const headers={authorization:'Bearer '+hash.slice(1),origin,'content-type':'application/json'}
+  const send=async data=>{
+    const r=await fetch(origin+(data?'/api/action':'/api/state'),{headers,method:data?'POST':'GET',body:data&&JSON.stringify(data)})
+    const s=await r.json()
+    if(!r.ok)throw Error(s.error||'request failed')
+    return s
+  }
+  const apply=async data=>{
+    const plan=await send(data)
+    assert.equal(plan.status,'preview')
+    assert.ok(plan.confirm)
+    return send({...data,confirm:plan.confirm})
+  }
+  return {send,apply}
+}
+export function append(p,entry=sample){
+  const preview=record(p,entry,'codex')
+  assert.equal(preview.status,'preview')
+  return record(p,{...entry,confirm:preview.confirm,...preview.reviewRequired?{review:'checked'}:{}},'codex')
+}

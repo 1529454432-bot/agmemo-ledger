@@ -8,7 +8,7 @@ async function serve(){
   const {values}=parseArgs({options:{project:{type:'string'},client:{type:'string'}}})
   const p=selectProject(projects(),values.project)
   validateCwd(p,process.cwd())
-  const dispatch=protocol(p,values.client)
+  const dispatch=protocol(p,values.client,process.cwd())
   let buffer='',skip=false
   process.stdin.setEncoding('utf8')
   for await(const chunk of process.stdin) {

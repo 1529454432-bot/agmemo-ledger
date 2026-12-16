@@ -4,13 +4,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fixture,init,rpc,req,sample} from './helpers.mjs'
 
-test('MCP handshake, ping, four tools, scoped query and cross-project denial',t=>{
+test('MCP handshake, ping, five tools, scoped query and cross-project denial',t=>{
   const {run,b}=fixture(t)
   const resp=rpc(run,[...init,req(2,'ping'),req(3,'tools/list'),req(4,'tools/call',{name:'memory_search',arguments:{query:'盔甲'}}),
     req(5,'tools/call',{name:'memory_search',arguments:{query:'护甲',project:'bravo'}}),req(6,'tools/call',{name:'memory_context'}),req(7,'tools/call',{name:'memory_status'})])
   assert.equal(resp[0].result.protocolVersion,'2025-11-25')
   assert.deepEqual(resp[1].result,{})
-  assert.equal(resp[2].result.tools.length,4)
+  assert.equal(resp[2].result.tools.length,5)
   assert.match(resp[3].result.content[0].text,/补给恢复生命/)
   assert.equal(resp[4].result.isError,true)
   assert.match(resp[5].result.content[0].text,/当前基线/)

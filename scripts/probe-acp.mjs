@@ -81,7 +81,7 @@ async function main(){
   const markers=[expected('START',context(p),2200),expected('RECALL',match,1680)]
   const tr=transport(p,null,v.bridge)
   try{
-    const hello=await tr.request('initialize',{protocolVersion:1,clientInfo:{name:'AgentMemory-IDE-test',version:'0.2.2'},clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false}})
+    const hello=await tr.request('initialize',{protocolVersion:1,clientInfo:{name:'AgentMemory-IDE-test',version:'0.11.0'},clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false}})
     requireThat(hello.protocolVersion===1,'协议版本不支持')
     const session=await tr.request('session/new',{cwd:p.root,mcpServers:[]})
     const {sessionId}=session

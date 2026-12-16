@@ -55,7 +55,7 @@ test('client connection requires opt-in, is repeatable and preserves other serve
   assert.equal(conf['agent-memory'].PreToolUse[0].matcher,'mcp_agent_memory_alpha_memory_record')
   const data=JSON.parse(fs.readFileSync(server))
   assert.equal(data.mcpServers.another.command,'x')
-  assert.deepEqual(data.mcpServers.agent_memory_alpha.enabledTools,['memory_status','memory_search','memory_context','memory_record'])
+  assert.deepEqual(data.mcpServers.agent_memory_alpha.enabledTools,['memory_status','memory_search','memory_context','memory_record','memory_organize'])
   assert.equal(connect(a,'antigravity',{apply:true}).changes.length,0)
   assert.equal(connect(a,'codex',{apply:true}).changes.length,3)
   assert.equal(connect(a,'codex').changes.length,0)
@@ -75,10 +75,37 @@ test('exact read-only predecessor can upgrade, a customized service cannot',t=>{
   const service=conf.mcpServers.agent_memory_alpha
   service.args=service.args.slice(0,3)
   service.enabledTools.pop()
+  delete service.tools.memory_organize
+  service.enabledTools.pop()
   delete service.tools.memory_record
   fs.writeFileSync(file,JSON.stringify(conf))
   assert.equal(connect(a,'antigravity',{apply:true}).changes.length,1)
   service.command='other'
   fs.writeFileSync(file,JSON.stringify(conf))
   assert.throws(()=>connect(a,'antigravity',{apply:true}),/自定义/)
+})
+test('project category is opt-in, locked, reversible and independent of the other registration fields',t=>{
+  const {dir,run}=fixture(t)
+  const file=path.join(dir,'projects.local.json')
+  const original=fs.readFileSync(file,'utf8')
+  const category=(...args)=>JSON.parse(run('cli',['category','-p','alpha',...args]))
+  assert.equal(category('status').category,'general')
+  assert.equal(category('research').changed,true)
+  assert.equal(fs.readFileSync(file,'utf8'),original)
+  for(const args of [['unsupported','--apply'],['status','--apply'],['research','--mode','standard','--apply']]){
+    run('cli',['category','-p','alpha',...args],'',dir,1)
+  }
+  const lock=path.join(dir,'.registry.lock')
+  fs.writeFileSync(lock,'')
+  run('cli',['category','-p','alpha','research','--apply'],'',dir,1)
+  fs.unlinkSync(lock)
+  assert.equal(fs.readFileSync(file,'utf8'),original)
+  assert.equal(category('research','--apply').applied,true)
+  assert.equal(category('research','--apply').changed,false)
+  const expected=JSON.parse(original)
+  expected.projects.alpha.category='research'
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),expected)
+  assert.deepEqual(projects(dir).map(p=>p.category),['research','general'])
+  category('general','--apply')
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),JSON.parse(original))
 })
