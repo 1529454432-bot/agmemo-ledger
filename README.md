@@ -1,14 +1,26 @@
-# AgentMemory
+# Agmemo Ledger
 
-**Keep a project's decisions available when you switch between Codex and Gemini.**
+**Project memory for AI agents, with sources you can check.**
 
-[简体中文](README.zh-CN.md) · [Try Gemini](docs/try-gemini.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+[简体中文](README.zh-CN.md) · [Quick start](#try-it-in-a-minute) · [Writeback](docs/writeback.md) · [Try Gemini](docs/try-gemini.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
-You fixed an export bug last month. Today a different agent needs the reasoning, the test that caught it and the file to check. AgentMemory keeps a short note next to the project. The next client can find that note and give you a file and line number.
+Last month you fixed an export bug in Antigravity and recorded why exports must keep the original date. Today you open the project in Codex. It can find that decision and the test you cited. Switch projects and the same search will only see the new project's notes.
+
+Agmemo Ledger keeps decisions, findings and failures in project-local Markdown. Each project has a separate, rebuildable SQLite index. The CLI, launcher and integrations retain the **AgentMemory** name for compatibility.
 
 ![An offline simulation previews an export rule, saves it once, retrieves its Markdown source from a second client and finds no matching rule in the other project](docs/assets/handoff.gif)
 
 *Offline simulation using the local MCP implementation. The clients and projects are fictional. No account, API key, model download or npm install is required for this demo.*
+
+## What the next agent sees
+
+| During the work | At handoff |
+| --- | --- |
+| An experiment succeeds at room temperature. The cold run is still pending. | The agent sees the finding and its limits together. If space runs short, it gets a pointer to the full note. |
+| A bug is reproducible, but the fix fails. | The failure can be recorded with its own evidence, separately from progress on the fix. |
+| A cited file changes. | The next [source check](docs/organize.md#来源复核) flags the note for review. The original remains available. |
+
+The [writeback guide](docs/writeback.md) explains the preview, confirmation and receipt for each entry. A `saved` receipt confirms that the note was written. Its claims still need to be checked against the cited evidence.
 
 ## Try it in a minute
 

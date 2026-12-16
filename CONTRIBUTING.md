@@ -1,4 +1,4 @@
-# Contributing to AgentMemory
+# Contributing to Agmemo Ledger
 
 English and Chinese reports and patches are welcome. Start with the [quick start](README.md) or [中文说明](README.zh-CN.md). For a privacy or security concern, follow [SECURITY.md](SECURITY.md).
 

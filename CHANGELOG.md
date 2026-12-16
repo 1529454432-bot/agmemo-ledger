@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.11.0 · Local preview
+## 0.11.0 · Preview
 
+- Introduce Agmemo Ledger as the public project name. Existing AgentMemory commands, integration identifiers and local data paths stay compatible.
 - Preview eligible findings even after an open question or unclassified request. Treat evidence wording and weak text overlap as review prompts. Require a separate risk acknowledgment while keeping permission, source, privacy and isolation checks.
 - Capture findings, limitations, hypotheses with verification plans and open questions under one reference. Preserve distinctions in retrieval and handoff, including case-sensitive units. Keep standalone uncertainty out of automatic recall.
 - Compare local reference fingerprints during organizer checks. Review changes, missing evidence, age and explicit conflicts without modifying the original note. Reject stale submissions and confirmations.

@@ -1,14 +1,26 @@
-# AgentMemory
+# Agmemo Ledger
 
-**在 Codex 和 Gemini 之间切换时，让下一个会话知道这个项目做过什么、为什么，以及去哪里核对。**
+**让 AI 智能体记住项目决策、实验结果和核对依据。**
 
-[English](README.md) · [完整使用指南](docs/portable.md) · [Gemini 自测](docs/try-gemini.md) · [隐私与权限](SECURITY.md) · [参与贡献](CONTRIBUTING.md)
+[English](README.md) · [快速体验](#一分钟看效果) · [完整使用指南](docs/portable.md) · [写回诊断](docs/writeback.md) · [Gemini 自测](docs/try-gemini.md) · [隐私与权限](SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
-上个月你和 Gemini 修好了一次导出错误。今天换 Codex 改同一段逻辑时，你想知道当初为什么保留原日期、改坏后该跑哪个测试。把这条决定和来源写进项目的 Markdown，下个会话就能按问题找回对应文件和行号。
+上个月你在 Antigravity 修好了导出错误，记下了为什么要保留原日期，并附上对应的测试。今天换 Codex 改同一段逻辑，它能查到当初的决定和测试文件。切换到另一个项目，相同的搜索只会查那个项目的资料。
+
+Agmemo Ledger 把决策、研究成果和失败经验保存在各项目自己的 Markdown 文件里。每个项目都有独立、可重建的 SQLite 索引。为兼容已有安装，命令行、启动器和客户端集成仍沿用 **AgentMemory** 名称。
 
 ![模拟两个 MCP 客户端依次预览、确认、查回同一条导出规则，再切换项目核验隔离](docs/assets/handoff.gif)
 
 上图来自本地 MCP 实现的离线演示。两个客户端和项目都是模拟的。演示无需账号、联网、模型或 npm 安装。
+
+## 交接时能看到什么
+
+| 本轮工作 | 下次接手时 |
+| --- | --- |
+| 常温实验通过，低温工况还没测。 | 结论和适用范围一起呈现。上下文放不下时，提示查看完整记录。 |
+| 问题已经复现，修复尝试失败。 | 可以单独记录复现条件和依据，保留已查明的事实。 |
+| 引用的文件发生变化。 | 下次[来源复核](docs/organize.md#来源复核)时标记为待核对，保留原文。 |
+
+[写回指南](docs/writeback.md)介绍了每条记忆的预览、确认和回执。收到 `saved` 回执表示记录已经写入，结论是否成立仍要核对原始依据。
 
 ## 一分钟看效果
 
