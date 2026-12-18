@@ -2,7 +2,8 @@ import test from 'node:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import {pair,profile} from './batch-client.mjs'
+import {pair,profile,result} from './batch-client.mjs'
+import {analyze} from '../lib/intent.mjs'
 import {readNotes} from '../lib/notes.mjs'
 import {databaseFile} from '../lib/store.mjs'
 import {cacheAction} from '../lib/recent.mjs'
@@ -90,6 +91,42 @@ test('a plan or opt-out remains closed after a preference response',t=>{
     assert.equal(f.before({candidates:[language]}).hookSpecificOutput.permissionDecision,'deny')
     f.stop()
   }
+})
+test('external handling notes in a question do not cancel independent work or grant an extra preference',t=>{
+  const f=setup(t)
+  f.start()
+  const one=choice('所有项目通用，默认用中文回复','想用什么语言作为个人偏好？原始材料不会写入代码库。')
+  const two=choice('只用示例数据','使用哪种测试样本？不调用其他账号。',{questionItemId:JSON.stringify(['request_user_input_async','call_samples89',1])})
+  const data=[one,two].flatMap(s=>JSON.parse(s.split('\n')[1]))
+  const bundle=one.replace(one.split('\n')[1],JSON.stringify(data))
+  const guide=select(f,bundle)
+  assert.match(JSON.stringify(guide),/默认答复语言/)
+  assert.doesNotMatch(JSON.stringify(guide),/原始材料|代码库|测试样本|其他账号/)
+  assert.deepEqual(f.call({candidates:[result,language,local]}).items.map(r=>r.status),['ready','ready','scope'])
+})
+test('an unrelated question notice never grants scope, and a real opt-out or an untrusted message stays blocked',t=>{
+  const f=setup(t)
+  f.start()
+  const text='图例要放在哪里？原文不写入版本库或另发外部服务。'
+  select(f,choice('放在页尾',text))
+  assert.deepEqual(f.call({candidates:[result,profile]}).items.map(r=>r.status),['ready','scope'])
+  f.stop()
+  for(const [question,answer,code] of [
+    [text,'不要记住本轮内容。','NO_WRITE'],
+    [text,'请只读核对。','READ_ONLY'],
+    [text,'不调用其他账号。','OPERATION_LIMIT'],
+    ['这次不要记录到笔记？','是','NO_WRITE'],
+    ['允许归档吗？不要记录，原文不写入代码库。','不归档','NO_WRITE'],
+    ['使用哪个样本？不调用任何工具。','随机','OPERATION_LIMIT'],
+    ['确定不写入仓库？','同意','NO_WRITE'],
+    ['记录方式？原文不写入版本库，禁止保存。','随意','NO_WRITE']
+  ])assert.equal(analyze(choice(answer,question)).code,code)
+  assert.equal(analyze(choice('放在页尾',text,{questionItemId:'fake'})).code,'NO_WRITE')
+  assert.equal(analyze(choice('不要记录。',text).replace('不要记录','\\u4e0d\\u8981\\u8bb0\\u5f55')).code,'NO_WRITE')
+  assert.equal(analyze(text).code,'NO_WRITE')
+  f.start()
+  select(f,choice('请不要记录。',text))
+  assert.match(JSON.stringify(f.before({candidates:[result]})),/AM_NO_WRITE/)
 })
 test('a second unrelated question preserves the selection, a changed selection invalidates the old preview',t=>{
   const f=setup(t)

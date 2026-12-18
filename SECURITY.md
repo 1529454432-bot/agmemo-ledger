@@ -24,6 +24,8 @@ The writeback check can isolate a sensitive evidence file from independent propo
 
 Scoped preference choices require matching user events and checked evidence. Repeated signals or a local historical review can offer an aggregate suggestion. A suggestion grants no access. A shared preference still passes the sharing checks. Revoking it affects future recall. See [personal preferences](docs/preferences.md).
 
+For a supported in-turn reply, the client checks each answer and the question separately. A narrow notice after a question about keeping raw data out of a repository or avoiding other accounts grants no access and does not disable unrelated local work. No-write, read-only and other tool restrictions in answers still apply. This path cannot reopen a blocked turn or reissue a denied write.
+
 Updating or rolling back a text guide changes the wording available to its current recipients. Review the audience before confirming. The local registry keeps up to ten prior text versions. Scope, exclusions and suspended permissions survive text revisions. [Guide management](docs/skills.md) explains when to register a new purpose.
 
 A confirmed skill default applies to matching current and future registrations. Exclusions are per skill. A grant is bound to the project directory identity and the approved release. Reconfirm affected defaults separately after code or permission changes. The scope advisor sends only the supplied guide name, purpose and usage, category choices and instructions to the configured Codex model after confirmation. Review the supplied text for sensitive details first. A suggestion cannot grant access, register code or initiate delegation.

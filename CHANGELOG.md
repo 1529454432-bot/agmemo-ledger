@@ -3,6 +3,7 @@
 ## 0.13.0
 
 - Recognize explicit, scoped preference choices in supported client events. Offer repeated requests for review without enabling them. Include up to two authorized shared preferences in a new session.
+- Keep repository and account handling notices in structured questions separate from the user's memory decision. Check every answer for restrictions, including mixed batches.
 - Validate local assessment reasons separately from shared text. A reason explaining why a result applies to one task can now produce a local decision. Show specific feedback for invalid assessments.
 - Search and filter the skill library. Compare local guide updates and restore previous text while preserving current project exclusions. Adding a guide and changing its audience remain separate decisions.
 - Test an in-place upgrade from v0.12.0 on both CI platforms alongside clean installs. Check custom client settings, retained notes and project boundaries.
