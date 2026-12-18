@@ -1,5 +1,7 @@
 # Security and privacy · 隐私与使用边界
 
+Use public, project-local text as evidence. A recognized confidentiality label applies to the entire file, including references to lines far from the label. The check blocks the selected file and leaves independent evidence available for separate review. Labels and pattern matching are incomplete. Keep confidential material outside the evidence set even when it has no label.
+
 ## Report a security issue
 
 If the repository's **Security → Report a vulnerability** option is available, use the private report form with a minimal synthetic reproduction. Otherwise ask the maintainer for a private channel without disclosing the issue publicly. Avoid public issues or pull requests with exposure details, real notes, credentials, local paths, logs or databases. Agmemo Ledger has no guaranteed support or response window.

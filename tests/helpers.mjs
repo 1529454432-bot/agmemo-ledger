@@ -48,7 +48,10 @@ export async function client(t,p){
   const srv=await manage(p)
   t.after(()=>srv.close())
   const {origin,hash}=new URL(srv.url)
-  const headers={authorization:'Bearer '+hash.slice(1),origin,'content-type':'application/json'}
+  // Tests can block this same event loop in several synchronous CLI runs.
+  // A pooled socket can outlive the server's idle deadline during that gap.
+  // Use a fresh connection per request. Never retry a write on a reset.
+  const headers={authorization:'Bearer '+hash.slice(1),origin,'content-type':'application/json',connection:'close'}
   const send=async data=>{
     const r=await fetch(origin+(data?'/api/action':'/api/state'),{headers,method:data?'POST':'GET',body:data&&JSON.stringify(data)})
     const s=await r.json()

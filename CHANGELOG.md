@@ -6,6 +6,7 @@
 - Validate local assessment reasons separately from shared text. A reason explaining why a result applies to one task can now produce a local decision. Show specific feedback for invalid assessments.
 - Search and filter the skill library. Compare local guide updates and restore previous text while preserving current project exclusions. Adding a guide and changing its audience remain separate decisions.
 - Test an in-place upgrade from v0.12.0 on both CI platforms alongside clean installs. Check custom client settings, retained notes and project boundaries.
+- Respect explicit document confidentiality markings during full-file and line-range evidence checks. Independent references remain eligible for review.
 
 - Assess confirmed notes in their original turn and select specific existing notes for assessment. Show per-project wait reasons and separate budgets. Support a confirmed, one-batch Codex run from the full hub.
 - Link source changes to the exact proposed skill release. Allow opt-in updates for simple prose and explicit renewal of existing grants on a reviewed switch. Add Gemini worker status and individually approved warm-up and shutdown.

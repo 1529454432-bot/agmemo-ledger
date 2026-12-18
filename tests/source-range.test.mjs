@@ -92,6 +92,26 @@ test('a second match anywhere or a partially imitated fixture never opens the se
   }
 })
 
+test('an explicit confidentiality label covers the whole report and every excerpt without blocking a separate public source',t=>{
+  const {a,file,write,entry}=source(t)
+  const publicRef='public.md'
+  fs.writeFileSync(path.join(a.root,publicRef),statement)
+  for(const label of ['本报告包含保密内容。','【保密】内部测量记录','# 机密','密级：秘密','## 仅供内部使用',
+    '**Confidential**','Internal use only','Classification: confidential','This report is confidential.']){
+    write([statement,'旁注','附录','说明','范围',label])
+    for(const suffix of ['','#L1']){
+      assert.deepEqual(evidencePreview(a,file+suffix),{code:'SENSITIVE_RECORD'},label)
+      assert.equal(assess(a,entry(suffix)).code,'SENSITIVE_RECORD',label)
+      assert.equal(sourceHash(a,file+suffix),null)
+    }
+    assert.ok(evidence(a,{...entry(''),ref:publicRef+'#L1'}).fingerprint)
+  }
+  for(const text of ['公开材料不包含保密内容。','## 保密制度的公开说明','## Confidentiality policy','Example of the word confidential.']){
+    write([statement,'附录',text])
+    assert.ok(sourceHash(a,file+'#L1'),text)
+  }
+})
+
 test('adjacent caveats veto a partial quotation and neighbourhood cannot supply a missing result',t=>{
   const {a,write,entry}=source(t)
   for(const caution of ['以下仅为假设','但是没有完成','尚未通过验证','本结论不成立','最终复验失败。','This did not pass.','However, that was provisional.']){
