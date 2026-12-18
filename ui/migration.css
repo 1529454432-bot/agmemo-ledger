@@ -1,0 +1,109 @@
+#migration-dialog{
+  width:min(930px,calc(100% - 32px));max-width:none;max-height:min(90vh,940px);max-height:min(90dvh,940px);
+  padding:0;border:1px solid var(--line);border-radius:17px;background:white;color:var(--ink);
+  box-shadow:0 18px 72px #132b222e;overflow:hidden;overflow-wrap:anywhere;
+  --pad:clamp(13px,2.8vw,26px)
+}
+#migration-dialog[open]{display:flex;flex-direction:column}
+#migration-dialog::backdrop{background:#10292070}
+body:has(#migration-dialog[open]){overflow:hidden}
+.migration-body{padding:18px var(--pad) 23px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.migration-head,.migration-bar,.migration-section{display:flex;align-items:center;gap:10px}
+.migration-head,.migration-bar{padding:14px var(--pad);flex:none}
+.migration-head{border-bottom:1px solid var(--line)}
+.migration-head h2{font-size:19px;letter-spacing:-.02em;line-height:1.35}
+#migration-heading:focus{outline:none}
+.migration-badge{flex:none;color:var(--green);font-weight:550;background:#eaf4ed;font-size:12px;padding:4px 10px;border-radius:18px}
+#migration-close{margin-left:auto;color:var(--muted);flex:none}
+.migration-notice:empty{display:none}
+.migration-notice{color:var(--green);margin:12px var(--pad) 0;font-size:13px}
+.migration-body h3,.migration-section{margin:19px 0 0;font-size:15px}
+.migration-section{justify-content:space-between;flex-wrap:wrap;gap:5px}
+.migration-section h3,.migration-body>:first-child{margin-top:0}
+.migration-count,.migration-note,#migration-dialog small{display:block;font-size:13px;color:var(--muted);line-height:1.6}
+.migration-note{margin-top:5px}
+.migration-warning,.migration-tip{padding:10px 13px;border-radius:9px;line-height:1.65;margin-top:11px}
+.migration-warning{color:#80501a;background:#fdf0db}
+.migration-tip{color:var(--green);background:#e7f3ea}
+.migration-projects{border-top:1px solid var(--line);margin-top:14px}
+.migration-project{
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(134px,.6fr);
+  padding:12px 3px;gap:6px 18px;border-bottom:1px solid #e7ede5
+}
+.migration-suggestion strong{font-weight:550;font-size:13px;color:var(--green)}
+.migration-suggestion p{margin-top:2px}
+#migration-dialog select{
+  padding:7px 9px;min-width:0;max-width:100%;background:white;border-radius:8px;
+  border:1px solid #cddbd0;color:#284439;font-size:14px
+}
+#migration-dialog .migration-change select{background:#f1f8f3;border-color:#6fa58b;color:var(--green)}
+.migration-bar{
+  flex-wrap:wrap;justify-content:flex-end;gap:8px;max-height:37dvh;overflow:auto;
+  border-top:1px solid var(--line);background:#fcfdfb
+}
+.migration-bar button{border:1px solid #cedcd1;padding:8px 14px;background:#fff;color:var(--green)}
+.migration-bar .migration-primary{background:var(--green);color:white;border-color:var(--green);font-weight:550}
+.migration-bar .migration-primary:enabled:hover{background:#0e4133}
+.migration-bar .migration-danger{color:#923c25;border-color:#e6d1c7}
+.migration-bar .migration-danger:enabled:hover{background:#fceee7}
+#migration-edit,#migration-rollback{margin-right:auto}
+.migration-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+.migration-totals div{padding:10px 15px;border:1px solid var(--line);background:#f8faf6;border-radius:10px}
+.migration-totals div:nth-child(-n+2){color:var(--green);background:#eff8f1;border-color:#d3e6d7}
+.migration-totals div strong{display:block;font-size:23px;line-height:1.4;font-variant-numeric:tabular-nums}
+.migration-totals div span{font-size:13px}
+#migration-dialog summary{cursor:pointer}
+.migration-changes{margin-top:12px;background:#f4f7f2;border-radius:8px;padding:10px 12px}
+.migration-changes summary{font-weight:550;color:var(--green)}
+.migration-rows{margin-top:9px}
+.migration-rows details{border-block-start:1px solid var(--line)}
+.migration-rows summary{
+  display:flex;align-items:center;gap:6px 14px;padding:11px 4px;list-style:none;
+  font-size:13px;font-variant-numeric:tabular-nums
+}
+.migration-rows summary::-webkit-details-marker{display:none}
+.migration-rows summary:before{
+  content:"";width:6px;height:6px;border-right:2px solid #658173;border-bottom:2px solid #658173;
+  flex:none;transform:rotate(-45deg);margin-inline:2px
+}
+.migration-rows details[open] summary:before{transform:rotate(45deg)}
+.migration-rows summary:hover{background:#f6faf6}
+.migration-rows summary>div{flex:1;min-width:0}
+.migration-rows summary strong{font-size:14px;font-weight:600}
+.migration-rows summary small{margin-top:3px}
+.migration-level{color:var(--green);font-size:12px;min-width:96px;text-align:center;background:#e7f3ea;border-radius:16px;padding:4px 9px}
+.migration-score,.migration-delta{color:#395546;text-align:right;white-space:nowrap}
+.migration-delta{min-width:94px}
+.migration-rows dl{margin:0 0 12px;padding:12px 15px;border-radius:9px;background:#f4f7f3;font-size:13px;line-height:1.65}
+.migration-pair{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px}
+.migration-pair+.migration-pair{margin-top:6px}
+.migration-pair dt{color:var(--muted)}
+.migration-pair dd{margin:0;white-space:pre-wrap}
+@media(max-width:695px){
+  #migration-dialog{width:calc(100% - 16px);max-height:96dvh;border-radius:12px}
+  .migration-head,.migration-bar{padding-block:10px;gap:6px}
+  .migration-head h2{font-size:17px}
+  .migration-badge{padding:4px 7px}
+  .migration-project{grid-template-columns:minmax(0,1fr) 124px;column-gap:8px}
+  .migration-project select{grid-column:2;grid-row:1}
+  .migration-suggestion{grid-column:1/-1}
+  .migration-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .migration-totals div{padding:9px 12px;display:flex;align-items:baseline;gap:8px}
+  .migration-totals div strong{font-size:18px}
+  .migration-rows summary{flex-wrap:wrap;gap:7px 9px;font-size:12px}
+  .migration-rows summary>div{flex-basis:calc(100% - 24px)}
+  .migration-delta,.migration-level{min-width:0}
+  .migration-rows dl{padding:9px 10px}
+  .migration-pair{grid-template-columns:54px minmax(0,1fr);gap:8px}
+  .migration-bar button{padding:8px 10px;font-size:13px}
+}
+@media(max-width:395px){
+  .migration-badge{display:none}
+  .migration-totals div{padding:7px;gap:5px}
+  .migration-totals div span{font-size:12px}
+}
+@media(max-height:450px){
+  #migration-dialog{max-height:97dvh}
+  .migration-head,.migration-bar{padding-block:5px}
+  .migration-body{padding-block:10px}
+}

@@ -10,13 +10,14 @@ import {check,save,start,startText,stdinText} from './lib/service.mjs'
 
 const help='AgentMemory · Node.js 24+ · 本地项目记忆\n'+
   '  node cli.mjs init --project ID --root ABSOLUTE_FOLDER\n'+
+  '  node cli.mjs skills register --root BRIDGE_FOLDER [--runtime PYTHON_FOLDER] [--confirm DIGEST]\n'+
   '  node cli.mjs discover install [--auto] [--root CODEX_HOME] [--apply]\n'+
   '  node cli.mjs discover status|remove [--root CODEX_HOME] [--apply]\n'+
   '  node cli.mjs onboard [--root ABSOLUTE_FOLDER] [--project ID] [--apply]\n'+
   '  node cli.mjs connect antigravity|codex --project ID [--apply]\n'+
   '  node cli.mjs category status|general|research|software|learning|writing --project ID [--apply]\n'+
   '  node cli.mjs events | receipt [--project ID]\n'+
-  '  node cli.mjs manage --all | manage --project ID | manage --demo\n'+
+  '  node cli.mjs manage --all | manage --project ID | manage --demo | manage review -p ID [--demo] | manage diagnostics -p ID | manage preferences -p ID\n'+
   '  node cli.mjs cache status|list|search QUERY [--project ID]\n'+
   '  node cli.mjs cache defaults status|standard|strict [--confirm DIGEST]\n'+
   '  node cli.mjs cache mode strict|standard|encrypted [--apply] [--project ID]\n'+
@@ -25,7 +26,7 @@ const help='AgentMemory · Node.js 24+ · 本地项目记忆\n'+
   '  node cli.mjs list | doctor\n'+
   '  node cli.mjs inference status\n'+
   '  node cli.mjs history list|show ID|undo ID|purge [--confirm DIGEST] [--project ID]\n'+
-  '  node cli.mjs writeback status|request --project ID [--confirm DIGEST]\n'+
+  '  node cli.mjs writeback status|health|request --project ID [--confirm DIGEST]\n'+
   '  node cli.mjs writeback audit PIN --project ID [--confirm DIGEST] < JSON\n'+
   '  node cli.mjs organize status|inspect|queue|deep|cancel|suggest|graph|handoff|request [--confirm DIGEST] [--project ID]\n'+
   '  node cli.mjs organize defaults status|session|manual [--confirm DIGEST]\n'+
@@ -41,13 +42,19 @@ const show=value=>console.log(typeof value==='string'?value:JSON.stringify(value
 async function main() {
   const {values:v,positionals}=parseArgs({allowPositionals:true,strict:true,options:{
     project:{type:'string',short:'p'},confirm:{type:'string'},from:{type:'string'},to:{type:'string'},kind:{type:'string'},confidence:{type:'string'},
-    root:{type:'string'},apply:{type:'boolean'},auto:{type:'boolean'},demo:{type:'boolean'},all:{type:'boolean'},
+    root:{type:'string'},runtime:{type:'string'},apply:{type:'boolean'},auto:{type:'boolean'},demo:{type:'boolean'},all:{type:'boolean'},
     'short-days':{type:'string',multiple:true},'stage-days':{type:'string',multiple:true},
     'short-limit':{type:'string',multiple:true},'stage-limit':{type:'string',multiple:true},
     limit:{type:'string'},mode:{type:'string'},archive:{type:'boolean'},json:{type:'boolean'},help:{type:'boolean',short:'h'}
   }})
   const [action,...words]=positionals
   if(!action||action==='help'||v.help)return show(help)
+  requireThat(!v.runtime||action==='skills','运行环境选项只用于登记技能')
+  if(action==='skills'){
+    requireThat(words.length===1&&words[0]==='register'&&Object.keys(v).every(k=>['root','runtime','confirm'].includes(k)),'请使用 skills register --root 指定受信任的本机桥接目录')
+    const {registerSkills}=await import('./lib/skills.mjs')
+    return show(registerSkills(home,v.root,v.confirm,v.runtime))
+  }
   if(action==='inference'){
     requireThat(words.length===1&&words[0]==='status'&&!Object.keys(v).length,'请单独使用 inference status')
     const {channel,request,idleMs}=await import('./lib/pool.mjs')
@@ -77,7 +84,7 @@ async function main() {
   }
   if(retention)requireThat(Object.keys(v).every(k=>[...retentionKeys,'project','apply','json'].includes(k)),
     '请检查保留天数和条数参数，模式需单独设置')
-  if(v.demo){
+  if(v.demo&&!(action==='manage'&&words[0]==='review'&&words.length===1&&v.project)){
     requireThat(action==='manage'&&!words.length&&!v.project,'演示请单独运行 manage --demo')
     const {demo}=await import('./lib/demo-manager.mjs')
     const session=await demo()
@@ -86,7 +93,14 @@ async function main() {
     show('临时演示项目 atlas，按 Ctrl+C 关闭并清理。\n'+session.url)
     return session.closed
   }
-  if(action==='onboard'&&!words.length)return show(onboard(v))
+  if(action==='onboard'&&!words.length){
+    const result=onboard(v)
+    if(result.applied){
+      const {hookHealth}=await import('./lib/hook-health.mjs')
+      result.health=await hookHealth(selectProject(projects(),result.project))
+    }
+    return show(result)
+  }
   if(action==='init')return show(initialize(v.project,v.root))
   if(action==='cache'&&words[0]==='defaults'){
     requireThat(words.length===2&&Object.keys(v).every(k=>k==='confirm'),'请单独设置新项目缓存方式')
@@ -107,6 +121,11 @@ async function main() {
   }
   const p=selectProject(list,v.project)
   if(action==='writeback'){
+    if(words[0]==='health'){
+      requireThat(words.length===1&&Object.keys(v).every(k=>['project','json'].includes(k)),'请单独运行 writeback health')
+      const {hookHealth}=await import('./lib/hook-health.mjs')
+      return show(await hookHealth(p))
+    }
     if(words[0]==='audit'){
       requireThat(v.project&&!v.apply&&words.length===2,'独立复核需要明确指定项目与模型指纹')
       const {audit}=await import('./lib/outcome-audit.mjs')
@@ -152,6 +171,14 @@ async function main() {
     }
     return show(projectCategory(p,words[0],v))
   }
+  if(action==='manage'&&words.length===1&&['review','diagnostics','preferences'].includes(words[0])){
+    requireThat(Object.keys(v).every(k=>['project','demo'].includes(k)),'复核入口只接受项目和可选的体验模式')
+    const {reviewLauncher}=await import('./lib/manager.mjs')
+    const {reviewTrial}=await import('./lib/recent.mjs')
+    const id=v.demo?reviewTrial(p,'start'):''
+    const launcher=await reviewLauncher(p)
+    return show(launcher.link(id,words[0]))
+  }
   if(action==='manage'&&!words.length){
     const {manage}=await import('./lib/manager.mjs')
     const {url}=await manage(p)
@@ -164,7 +191,14 @@ async function main() {
       shortLimit:v['short-limit']?.[0],stageLimit:v['stage-limit']?.[0],apply:v.apply}))
     return show(cacheAction(p,op,{mode:rest[0],id:rest[0],query:rest.join(' '),apply:v.apply}))
   }
-  if(action==='connect'&&words.length===1)return show(connect(p,words[0],v))
+  if(action==='connect'&&words.length===1){
+    const result=connect(p,words[0],v)
+    if(result.applied&&words[0]==='codex'){
+      const {hookHealth}=await import('./lib/hook-health.mjs')
+      result.health=await hookHealth(p)
+    }
+    return show(result)
+  }
   if(action==='events')return show(diagnostics(p))
   if(action==='receipt')return show(receipt(p))
   const opts={query:words.join(' '),mode:v.mode,kind:v.kind,confidence:v.confidence,limit:v.limit===undefined?5:Number(v.limit),archive:v.archive,from:v.from,to:v.to}

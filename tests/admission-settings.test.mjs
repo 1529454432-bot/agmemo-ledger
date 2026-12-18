@@ -6,6 +6,8 @@ import {projects} from '../lib/base.mjs'
 import {fixture,client} from './helpers.mjs'
 import {pair,profile,result,rootCause} from './batch-client.mjs'
 import {writeback} from '../lib/writeback-admin.mjs'
+import {screenProject} from '../lib/global-screen.mjs'
+import {sharedRecall} from '../lib/global-memory.mjs'
 import {hub} from '../lib/manager.mjs'
 import {cacheAction,beginRecent,endRecent,history} from '../lib/recent.mjs'
 
@@ -120,6 +122,25 @@ test('task-only decisions and manual profile choices do not grant continuing app
   assert.equal(value.file,'memory/profile.md')
   assert.ok(fs.readFileSync(path.join(a.root,'memory/profile.md'),'utf8').includes(profile.title))
   await choose('请复核图中的量纲。')
+})
+test('a confirmed cross-project preference remains subject to global screening, never an immediate grant',t=>{
+  const {a,b,start,call,stop}=pair(t,'codex')
+  const entry={...profile,summary:'所有项目的图注统一采用短句并在末尾注明量纲。'}
+  fs.writeFileSync(path.join(a.root,entry.ref),entry.summary)
+  start()
+  assert.equal(call({candidates:[entry]}).items[0].status,'scope')
+  stop()
+  const item=()=>writeback(a,{action:'status'}).recent[0].items[0]
+  const req={action:'scope',id:item().id,choice:'sharedProfile',entry}
+  assert.throws(()=>writeback(a,{...req,choice:'profile'}))
+  assert.throws(()=>writeback(a,{...req,entry:profile}))
+  const draft=writeback(a,req)
+  assert.match(draft.preview,/共享评估/)
+  assert.equal(writeback(a,req,draft.confirm).status,'saved')
+  assert.equal(item().scopeChoice,'sharedProfile')
+  assert.equal(screenProject(a).find(x=>x.title===entry.title)?.code,'ELIGIBLE')
+  assert.deepEqual(sharedRecall(b,{query:'图注'}),[])
+  assert.throws(()=>writeback(a,req,draft.confirm))
 })
 test('sensitive fields are replaced by labels. Contact review and local path policy never turn into raw storage',t=>{
   const {a,start,call,before}=pair(t,'codex')

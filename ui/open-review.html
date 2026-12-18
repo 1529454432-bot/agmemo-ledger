@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打开记忆中心 · AgentMemory</title>
+<link rel="stylesheet" href="/open-review.css">
+<link rel="stylesheet" href="/migration.css">
+<script defer src="/migration.js"></script>
+<script defer src="/global-browser.js"></script>
+<script defer src="/open-review.js"></script>
+<main>
+  <header><span aria-hidden="true">A</span> AgentMemory <small>记忆中心</small></header>
+  <h1>记忆中心</h1>
+  <p role="status">正在连接本机服务…</p>
+  <div id="launch-choices">
+    <button hidden>重新打开</button>
+    <button id="current" hidden>在当前页审核</button>
+  </div>
+  <label id="preference" hidden><input type="checkbox"> 记住打开方式，在此浏览器中优先显示</label>
+  <section id="pairing" hidden>
+    <h2>在本机验证</h2>
+    <p id="pair-intro"></p>
+    <strong id="display" hidden></strong>
+    <form>
+      <label for="pin">六位配对码</label>
+      <input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
+      <div><button type="submit" class="primary">验证并打开</button></div>
+    </form>
+  </section>
+  <section id="queue" hidden>
+    <div class="toolbar">
+      <span id="progress"></span>
+      <button id="undo" hidden>撤销上一步</button>
+      <button id="refresh">刷新</button>
+    </div>
+    <div id="content"></div>
+    <nav hidden aria-label="浏览本次审核">
+      <button id="back">上一条</button>
+      <button id="next">下一条</button>
+    </nav>
+  </section>
+  <button id="resume-plan" hidden>继续确认分类与迁移</button>
+  <section id="inline-plan" hidden></section>
+  <footer hidden>
+    <button id="external">在默认浏览器管理</button>
+    <button id="close" hidden>结束配对</button>
+  </footer>
+  <dialog aria-labelledby="decision">
+    <h2 id="decision"></h2>
+    <p id="effect"></p>
+    <div><button id="cancel">返回核对</button><button id="confirm" class="primary">确认</button></div>
+  </dialog>
+  <p>入口失效时，请从记忆中心选择项目，进入「写回诊断」。</p>
+</main>
+</html>

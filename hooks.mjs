@@ -10,8 +10,11 @@ import {deny} from './lib/rejections.mjs'
 import {checkEvent} from './lib/writeback.mjs'
 import {beginOutcome,blockTurn,observeTool,interrupt,closeReview,deferredGuide,completionGuide,cacheResult,taskContext} from './lib/outcomes.mjs'
 import {discover} from './lib/setup.mjs'
-import {beginRecent,endRecent,recall} from './lib/recent.mjs'
-import {invitation,endActivity} from './lib/session.mjs'
+import {beginRecent,endRecent,finishDrafts,recall} from './lib/recent.mjs'
+import {invitation,endActivity,assessmentReminder,assessmentIntent} from './lib/session.mjs'
+import {releaseReminder} from './lib/skills.mjs'
+import {isChoiceMessage,preferenceAnswers,preferenceBinding,preferenceGuide} from './lib/preference-choice.mjs'
+import {chosenPreferenceGuide} from './lib/preflight.mjs'
 
 // Consume no transcript or tool logs. Input comes from the client on stdin.
 function contextResponse(event,value,guide='') {
@@ -28,7 +31,7 @@ function block(code){
   return {hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:deny(code).reason}}
 }
 function review(input,p,edit,sig,pre){
-  const code=edit(s=>checkEvent(p,s,{sig,pre,args:input.tool_input,id:valid(input.tool_use_id)?input.tool_use_id:null,
+  const code=edit((s,discard)=>checkEvent(p,s,{sig,pre,discard,client:'codex',args:input.tool_input,id:valid(input.tool_use_id)?input.tool_use_id:null,
     input:{result:input.tool_response,error:input.error},plan:input.permission_mode==='plan'} )??false)
   return pre&&code!==false?block(code||'STATE_UNAVAILABLE'):{}
 }
@@ -42,7 +45,7 @@ async function handle(input,values){
   if(!tool&&!['SessionStart','UserPromptSubmit','Stop','Interrupt'].includes(event))return {}
   const p=selectProject(projects(),values.project,input.cwd)
   try{validateCwd(p,input.cwd)}catch{return pre?block('WORKSPACE_MISMATCH'):{}}
-  const edit=fn=>valid(sid)?update(p,'codex:'+sid,s=>{s.client='codex';return fn(s)}):null
+  const edit=fn=>valid(sid)?update(p,'codex:'+sid,(s,discard)=>{s.client='codex';return fn(s,discard)}):null
   const sig=valid(turn)?fingerprint(sid,turn):null
   if(signal){
     if(sig&&input.permission_mode!=='plan'&&!input.error)edit(s=>{
@@ -57,38 +60,74 @@ async function handle(input,values){
     return contextResponse(event,body)
   }
   if(event==='Interrupt'){
-    edit(s=>{if(s.sig===sig)interrupt(s)})
+    const id=edit(s=>{if(s.sig===sig&&!s.ended){interrupt(s);return s.outcome?.id}})
+    finishDrafts(p,id)
     endRecent(p,'codex',sid,sig,null)
     return {}
   }
   if(event==='Stop'){
     const answer=input.last_assistant_message
-    let result
+    let result,id
     const ask=edit(s=>{
       if(!sig||s.sig!==sig||s.ended)return false
       bump(s,'stops')
+      const release=!input.error&&input.permission_mode!=='plan'?
+        releaseReminder(p,s,answer,input.stop_hook_active===false):null
+      if(input.stop_hook_active===false&&!input.error&&input.permission_mode!=='plan'){
+        const assess=assessmentReminder(s)
+        if(assess)return [assess,release].filter(Boolean).join('\n')
+      }
       if(closeReview(s,answer,{canAsk:input.stop_hook_active===false,
         cancelled:!!input.error||input.permission_mode==='plan'})){
         bump(s,'reminders')
-        return true
+        return release?reminder+'\n'+release:true
       }
+      if(release)return release
       s.ended=true
+      id=s.outcome?.id
       result=cacheResult(s)
       return false
     })
+    if(!ask)try{finishDrafts(p,id,result?.trace)}catch{}
     if(!ask)try{
       endRecent(p,'codex',sid,sig,!result||input.error||input.permission_mode==='plan'?null:answer??null,Date.now(),result)
     }catch{}
     if(!ask)endActivity(p,'codex')
     await status(p).catch(()=>{})
-    return ask?{decision:'block',reason:reminder}:{}
+    return ask?{decision:'block',reason:typeof ask==='string'?ask:reminder}:{}
   }
   if(input.prompt===reminder)return {}
-  const info=await infer(policy(input.prompt,p.category),p)
+  const info=await infer(policy(input.prompt,p.category,p.admission),p)
   const {query}=info
   const restriction=input.permission_mode==='plan'?'READ_ONLY':info.code||info.choiceIssue||null
-  const cacheBlocked=['READ_ONLY','NO_WRITE','OPERATION_LIMIT','INPUT_LIMIT','MISSING_INPUT'].includes(restriction)||
-    restriction==='SENSITIVE_INPUT'&&!info.pathOnly
+  const cacheBlocked=['READ_ONLY','NO_WRITE','OPERATION_LIMIT','INPUT_LIMIT','MISSING_INPUT','SENSITIVE_INPUT'].includes(restriction)
+  if(sig&&isChoiceMessage(input.prompt)){
+    const picks=preferenceAnswers(input.prompt,{unrelated:null})
+    const guide=edit(s=>{
+      if(s.sig!==sig||s.ended||s.failed||s.held||!s.outcome||s.outcome.blocked||s.cacheBlocked)return ''
+      if(cacheBlocked){
+        s.cacheBlocked=true
+        s.restriction=restriction
+        blockTurn(s,restriction)
+        return ''
+      }
+      if(!picks||s.restriction||s.choiceIssue||s.readOnly||!s.outcome.canAssess)return ''
+      const seen=s.preferenceReplies??=[]
+      if(!picks.length||s.pending||s.inspect||s.expected){
+        s.preferences=[]
+        return ''
+      }
+      if(picks.some(x=>seen.includes(x.proof))||seen.length+picks.length>24){
+        if(JSON.stringify(picks.map(preferenceBinding))!==JSON.stringify(s.preferences))s.preferences=[]
+        return ''
+      }
+      seen.push(...picks.map(x=>x.proof))
+      const previous=(s.preferences??[]).filter(x=>!picks.some(y=>x.key===y.key))
+      s.preferences=[...previous,...picks.map(preferenceBinding)]
+      return chosenPreferenceGuide(p,s,picks)
+    })
+    return guide?contextResponse(event,'',guide):{}
+  }
   let deferred=false,task
   const canCache=edit(s=>{
     if(sig&&s.sig===sig){
@@ -108,17 +147,20 @@ async function handle(input,values){
     if(query)bump(s,'lookups')
     return !cacheBlocked
   })
-  let recent=''
+  let recent='',notice=''
   try{
-    if(!cacheBlocked&&!info.pathOnly)recent=recall(p,input.prompt,{client:'codex',sid,context:task??null})
-    beginRecent(p,'codex',sid,sig,canCache?input.prompt:null,Date.now(),task)
+    if(!cacheBlocked&&!info.pathRedacted)recent=recall(p,input.prompt,{client:'codex',sid,context:task??null})
+    notice=beginRecent(p,'codex',sid,sig,canCache?input.prompt:null,Date.now(),task)||''
   }catch{}
-  if(!query&&!recent&&!deferred)return {}
-  const guide=(deferred&&canCache?deferredGuide:'')+((info.durable||info.researchResult)&&!restriction?guidance(p)+classification(input.prompt,info)+'\n':'')+
-    (canCache&&!restriction&&!info.readOnly?invitation(p,'codex',sig,edit):'')
+  const hint=cacheBlocked?'':(await import('./lib/skills.mjs')).skillHint(p,input.prompt)
+  const request=canCache&&!cacheBlocked?assessmentIntent(input.prompt,info):''
+  if(!query&&!recent&&!deferred&&!hint&&!request&&!notice)return {}
+  const guide=notice+hint+(deferred&&canCache?deferredGuide:'')+((info.durable||info.researchResult)&&!restriction?guidance(p)+(preferenceGuide(info.preferences)||classification(input.prompt,info))+'\n':'')+
+    (canCache&&(request||!restriction&&!info.readOnly)?invitation(p,'codex',sig,edit,request):'')
   const result=query?await search(p,{query,limit:4,automatic:true}):{hits:[]}
-  if(!result.hits.length&&!guide&&!recent)return {}
-  const body=[result.hits.length?render(result,recent?1280:1750,{contextOnly:true}):'',recent].filter(Boolean).join('\n')
+  const found=result.hits.length||result.shared?.length
+  if(!found&&!guide&&!recent)return {}
+  const body=[found?render(result,recent?1280:1750,{contextOnly:true}):'',recent].filter(Boolean).join('\n')
   if(body)edit(s=>{bump(s,'injected');s.recallCode=hash(body).slice(0,10)})
   return contextResponse(event,body,guide)
 }

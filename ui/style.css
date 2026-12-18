@@ -34,6 +34,7 @@ kbd{background:white;border:1px solid #dddeda;padding:1px 6px;border-radius:4px;
 main{display:grid;grid-template-columns:var(--left) var(--mid) minmax(0,1fr);height:calc(100dvh - 64px)}
 nav,.feed{border-right:1px solid var(--line);min-height:0;min-width:0;display:flex;flex-direction:column}
 nav{background:var(--rail);padding:23px 13px 15px;overflow:auto}
+#navHelp{position:fixed;z-index:10;pointer-events:none;max-width:calc(100vw - 16px);overflow-wrap:anywhere;background:#203c32;color:#fff;padding:7px 11px;font-size:13px;border-radius:7px;box-shadow:0 3px 12px #12291928}
 nav h2,.eyebrow{font-size:12px;color:var(--muted);font-weight:550;letter-spacing:.07em}
 nav h2{padding:2px 12px 10px}
 nav h2:nth-of-type(2){border-top:1px solid #dedfd8;margin-top:20px;padding-top:20px}

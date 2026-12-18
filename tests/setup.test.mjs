@@ -110,11 +110,11 @@ test('project category is opt-in, locked, reversible and independent of the othe
   assert.deepEqual(JSON.parse(fs.readFileSync(file)),JSON.parse(original))
 })
 
-test('0.11 managed text upgrades keep exact surrounding prose, BOM, CRLF and custom client files',async t=>{
+for(const version of ['v11Instruction','v12Instruction','v13Instruction','reviewInstruction'])test(version+' upgrades keep exact surrounding prose, BOM, CRLF and custom client files',async t=>{
   const {a}=fixture(t)
   const {antiConfig,upgradeInstruction}=await import('../lib/setup.mjs')
-  const {instruction,v11Instruction,writer}=await import('../lib/policy.mjs')
-  const old=v11Instruction(a),now=instruction(a)
+  const {instruction,[version]:prior,writer}=await import('../lib/policy.mjs')
+  const old=prior(a),now=instruction(a)
   const codex=fn=>fn.replace(writer(a),'memory_record')
   const block=['<!-- agent-memory:start -->','## AgentMemory','开始时核对项目目标与进度，按需检索已有证据。',codex(old),'<!-- agent-memory:end -->'].join('\r\n')
   const other='\ufeff我的说明\r\n\r\n'+block+'\r\n\r\n保留自定义说明。'

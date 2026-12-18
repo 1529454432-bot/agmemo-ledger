@@ -80,6 +80,7 @@ test('a trusted startup creates a standard cache once and honors a subsequent st
   const p=projects(dir).find(x=>x.root===folder)
   assert.equal(cacheAction(p,'status').mode,'standard')
   assert.match(event.systemMessage,/标准缓存/)
+  assert.match(event.systemMessage,/匹配 7\/7.*尚未核实.*\/hooks/)
   assert.doesNotMatch(event.systemMessage,/缓存默认关闭/)
   assert.equal(snapshot(p).settings.mode,'session')
   assert.equal(snapshot(p).settings.includeTopics,true)

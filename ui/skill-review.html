@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>确认技能操作 · AgentMemory</title>
+<link rel="stylesheet" href="/skill-review.css">
+<script defer src="/skill-review.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#175644"/>
+      <path d="m7 22 11 6 11-6M7 17.5l11 6 11-6" stroke="#9ad5b3" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+      <path d="M6 13 18 6l12 7-12 6.6z" fill="#fcfff0"/>
+    </svg>
+    AgentMemory <span>全局技能库</span>
+  </header>
+  <article>
+    <h1 id="title">确认技能操作</h1>
+    <p id="status" role="status">正在连接本机服务…</p>
+    <button hidden id="reopen">重新打开确认页</button>
+    <section hidden id="review">
+      <dl>
+        <div><dt>发起项目</dt><dd id="project"></dd></div>
+        <div><dt id="recipient">发送给</dt><dd id="skill"></dd></div>
+      </dl>
+      <h2 id="subject">待发送的完整内容</h2>
+      <pre id="question" dir="auto"></pre>
+      <aside>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="19" height="19" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 2v2"/>
+        </svg>
+        <p id="warning">确认后，上方文字将发给外部服务，对方可能保留记录。系统不会自动附带文件、对话或项目记忆。请检查文字中是否含有不宜外发的内容。</p>
+      </aside>
+      <footer>
+        <span id="remaining"></span>
+        <button id="decline">取消委派</button>
+        <button id="approve">确认发送一次</button>
+      </footer>
+    </section>
+  </article>
+</main>
+</body>
+</html>

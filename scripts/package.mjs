@@ -7,6 +7,24 @@ import {home,trustedPath,requireThat,hash} from '../lib/base.mjs'
 import {zip} from './zip.mjs'
 
 const allowed=[
+  'lib/preference-choice.mjs','tests/preference-choice.test.mjs','tests/preference-review.test.mjs',
+  'lib/assessment-queue.mjs','lib/assessment-runner.mjs','tests/global-lifecycle.test.mjs',
+  'lib/skill-scope.mjs','tests/skill-scope.test.mjs','ui/skill-scope.js',
+  'lib/skill-lifecycle.mjs','tests/skill-lifecycle.test.mjs','lib/skill-worker.py','lib/skill-worker.mjs','tests/skill-worker.test.mjs',
+  'lib/global-memory.mjs','lib/global-eval.mjs','tests/global-eval.test.mjs','tests/global-link.test.mjs','tests/global-memory.test.mjs',
+  'lib/global-rating.mjs','lib/global-screen.mjs','tests/global-screen.test.mjs','tests/global-session.test.mjs',
+  'tests/global-assessment.test.mjs','tests/global-rating.test.mjs',
+  'ui/global.js','ui/global.css','ui/migration.js','ui/migration.css',
+  'lib/shared-scope.mjs','lib/shared-migration.mjs','tests/shared-scope.test.mjs','tests/shared-migration.test.mjs',
+  'lib/global-browser.mjs','ui/open-review.css','ui/global-browser.js','tests/global-browser.test.mjs',
+  'lib/source-range.mjs','tests/source-range.test.mjs','tests/range-storage.test.mjs','tests/item-isolation.test.mjs','tests/partial-receipt.test.mjs',
+  'lib/skills.mjs','lib/delegate.mjs','lib/skill-bridge.mjs','lib/skill-review.mjs',
+  'lib/skill-release.mjs','lib/skill-versions.mjs','tests/skill-release.test.mjs',
+  'ui/skills.js','ui/skills.css','ui/skill-review.html','ui/skill-review.js','ui/skill-review.css',
+  'tests/skills.test.mjs','tests/skill-review.test.mjs','tests/skill-bridge.test.mjs','tests/skill-config.test.mjs',
+  'lib/local-paths.mjs','tests/path-input.test.mjs',
+  'lib/hook-health.mjs','tests/hook-health.test.mjs',
+  'lib/recover.mjs','tests/draft-review.test.mjs','tests/review-link.test.mjs','ui/open-review.html','ui/open-review.js',
   'lib/feedback.mjs','lib/preflight.mjs','tests/preflight.test.mjs','tests/batch-client.mjs','tests/admission-settings.test.mjs','tests/admission-eval.test.mjs',
   'lib/temporary.mjs','lib/study.mjs','tests/window.test.mjs','tests/research.test.mjs',
   'lib/outcomes.mjs','lib/writeback.mjs','tests/outcomes.test.mjs',
@@ -36,13 +54,13 @@ const allowed=[
   'lib/base.mjs','lib/embed.mjs','lib/pool.mjs','lib/inference.mjs','lib/notes.mjs','lib/policy.mjs','lib/protocol.mjs','lib/record.mjs',
   'lib/search.mjs','lib/service.mjs','lib/setup.mjs','lib/store.mjs','lib/tokens.mjs','lib/turns.mjs',
   'scripts/runtime.ps1','scripts/demo.mjs','scripts/package.mjs','scripts/zip.mjs',
-  'scripts/probe-acp.mjs','scripts/probe-editor.mjs','scripts/render-demo.cjs','scripts/check-release.mjs',
+  'scripts/probe-acp.mjs','scripts/probe-editor.mjs','scripts/render-demo.cjs','scripts/check-release.mjs','scripts/check-upgrade.mjs',
   'tests/intent.test.mjs','tests/denial.test.mjs','tests/discovery.test.mjs','tests/codex.test.mjs',
   'lib/auto-onboard.mjs','tests/auto-onboard.test.mjs',
   'tests/helpers.mjs','tests/antigravity.test.mjs','tests/clients.test.mjs','tests/core.test.mjs',
   'tests/editor.test.mjs','tests/model.test.mjs','tests/pool.test.mjs','tests/setup.test.mjs','tests/writes.test.mjs','tests/package.test.mjs',
   'ide/vscode/package.json','ide/vscode/extension.cjs','ide/vscode/outline.cjs','ide/vscode/test.cjs','ide/vscode/README.md',
-  'docs/portable.md','docs/checklist.md','docs/try-gemini.md','docs/assets/architecture.svg','docs/assets/handoff.gif'
+  'docs/portable.md','docs/preferences.md','docs/skills.md','docs/checklist.md','docs/try-gemini.md','docs/assets/architecture.svg','docs/assets/handoff.gif'
 ]
 function read(name) {
   const file=trustedPath(home,name)

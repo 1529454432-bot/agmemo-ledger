@@ -133,18 +133,28 @@ test('per-project review rules need a current preview, bound limits and never lo
   const settings=values=>request({action:'settings',values})
   const config=(await send()).writeback.settings
   assert.equal(config.taskMinutes,60)
-  assert.equal(config.maxEntries,3)
+  assert.equal(config.maxEntries,0)
   assert.equal(config.auditEnabled,false)
   const change=settings({maxEntries:1,taskMinutes:20,reviewOnly:['mistakes']})
   const plan=await send(change)
   await assert.rejects(send({...settings({maxEntries:4}),confirm:plan.confirm}))
-  for(const fields of [{maxEntries:0},{taskMinutes:1.5},{reviewOnly:['profile']},{auditEnabled:1},{allowReadOnly:true}]){
+  for(const fields of [...[-1,1.5,'0',null,false,Number.MAX_SAFE_INTEGER+1].map(maxEntries=>({maxEntries})),
+    {taskMinutes:1.5},{reviewOnly:['profile']},{auditEnabled:1},{allowReadOnly:true}]){
     await assert.rejects(send(settings(fields)))
   }
   await apply(change)
   await assert.rejects(send({...change,confirm:plan.confirm}))
   const read=p=>JSON.parse(run('cli',['writeback','status','-p',p.id])).settings
   assert.deepEqual(read(a),{...config,maxEntries:1,taskMinutes:20,reviewOnly:['mistakes']})
+  await apply(settings({maxEntries:25}))
+  assert.equal(read(a).maxEntries,25)
+  const reset=settings({maxEntries:0})
+  const preview=await send(reset)
+  assert.match(preview.preview,/25 项/)
+  assert.match(preview.preview,/不限量/)
+  assert.equal(read(a).maxEntries,25)
+  await apply(reset)
+  assert.deepEqual(read(a),{...config,taskMinutes:20,reviewOnly:['mistakes']})
   assert.deepEqual(read(b),config)
   start('为什么输入会被截断？')
   assert.deepEqual(stop(issue),{})

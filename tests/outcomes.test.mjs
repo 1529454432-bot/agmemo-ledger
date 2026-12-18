@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fixture,init,req} from './helpers.mjs'
 import {receipt} from '../lib/turns.mjs'
-import {connect} from '../lib/setup.mjs'
+import {connect,projectWriteback} from '../lib/setup.mjs'
 import {databaseFile} from '../lib/store.mjs'
 import {beginOutcome,closeReview,observeTool} from '../lib/outcomes.mjs'
 import {policy,previousInstruction,v10Instruction,instruction,writer} from '../lib/policy.mjs'
@@ -226,8 +226,19 @@ for(const actor of ['codex','antigravity']){
       assert.deepEqual(stop('发现空数组失败，已经定位到分母。'),{})
     }
   })
-  test(actor+' saves distinct entries sequentially, covers each result once, and enforces a bounded per-turn limit',t=>{
+  test(actor+' saves four legacy entries without a cap and can still flag a missed failure',t=>{
+    const {start,save,report,stop}=exercise(t,actor)
+    start('请进行实验并复核各组结果。')
+    for(const item of [progress,another,overflow,{...fault,target:'progress'}])save(item)
+    assert.equal(report().items.filter(i=>i.status==='saved').length,4)
+    const answer='已复现空数组触发异常，已定位到分母为零的根因。'
+    assert.equal(stop(answer,actor==='antigravity'?{lastAssistantMessage:answer}:{}).decision,actor==='codex'?'block':'continue')
+    assert.equal(report().items.at(-1).status,'missed')
+  })
+  test(actor+' honors an explicit three-entry limit even when it was the old default',t=>{
     const {a,start,save,pre,report,stop}=exercise(t,actor)
+    const values={maxEntries:3,taskMinutes:90}
+    projectWriteback(a,values,projectWriteback(a,values).confirm)
     start('请进行实验并复核各组结果。')
     for(const row of [progress,fault,another])save(row)
     assert.deepEqual(report().items.map(x=>x.status),['saved','saved','saved'])

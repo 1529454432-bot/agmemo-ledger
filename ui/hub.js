@@ -2,7 +2,8 @@
 const $=s=>document.querySelector(s)
 const filters=Array.from(document.querySelectorAll('[data-view]'))
 const cards=$('#cards'),empty=$('#empty'),search=$('#search'),sort=$('#sort'),refresh=$('#refresh')
-const token=location.hash.slice(1)||sessionStorage.getItem('am')
+const [,credential,globalView,globalId,skillVersion]=/^#([a-f0-9]{64})(?::(?:(global)(?::([a-f0-9]{32}|auto|diagnosis|migration|queue))?|skills:([a-f0-9]{64}|access|add|codex-secondary|gemini-web-delegate|guide_[a-z][a-z0-9-]{1,62})))?$/.exec(location.hash)??[]
+const token=credential||sessionStorage.getItem('am')
 if(token)sessionStorage.setItem('am',token)
 history.replaceState(null,'','/')
 const collator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'})
@@ -91,7 +92,7 @@ async function load(background=false){
     failed=e instanceof TypeError?'连接已关闭，请重新打开记忆中心。':e.message
   }finally{
     busy=false
-    refresh.disabled=false
+    refresh.disabled=skillPanel.busy||globalPanel.busy
     cards.removeAttribute('aria-busy')
     if(changed){
       const active=cards.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null
@@ -102,29 +103,47 @@ async function load(background=false){
 }
 filters.forEach(b=>b.onclick=()=>changeView(b.dataset.view))
 search.oninput=sort.onchange=draw
-refresh.onclick=load
+const skillPanel=createSkillPanel()
+const globalPanel=createGlobalPanel()
+function reload(){
+  if(globalPanel.active)return globalPanel.load()
+  if(skillPanel.active)return skillPanel.load()
+  globalPanel.count()
+  load()
+}
+refresh.onclick=reload
 $('#mask').onclick=()=>{
   masked=!masked
   const b=$('#mask')
   b.setAttribute('aria-pressed',masked)
-  b.title=masked?'显示项目名称':'隐藏项目名称'
+  b.title=masked?'显示项目名称和记忆':'隐藏项目名称和记忆'
   b.setAttribute('aria-label',b.title)
   document.body.classList.toggle('masked',masked)
   search.disabled=masked
   cards.inert=masked
+  skillPanel.setMask()
+  globalPanel.setMask()
   if(!masked)checkProjects()
 }
 document.addEventListener('keydown',e=>{
-  if(e.key==='/'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!masked&&document.activeElement!==search){
+  const target=globalPanel.active?$('#global-search'):skillPanel.active?$('#skill-query'):search
+  if(e.key==='/'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!masked&&!document.querySelector('dialog[open]')&&!e.target.matches('input,textarea,select')){
     e.preventDefault()
-    search.focus()
+    target.focus()
   }
 })
-window.addEventListener('pageshow',e=>{if(e.persisted)load()})
+window.addEventListener('pageshow',e=>{if(e.persisted)reload()})
 function checkProjects(){
-  if(revision&&!failed&&!document.hidden&&!masked)load(true)
+  if(!globalPanel.active&&!skillPanel.active&&revision&&!failed&&!document.hidden&&!masked)load(true)
 }
-document.addEventListener('visibilitychange',checkProjects)
-window.addEventListener('focus',checkProjects)
+function checkVisible(){
+  if(globalPanel.active)return
+  if(!skillPanel.active)checkProjects()
+  else if(!document.hidden&&!masked)skillPanel.checkUpdates()
+}
+document.addEventListener('visibilitychange',checkVisible)
+window.addEventListener('focus',checkVisible)
 setInterval(checkProjects,5000)
-load()
+if(skillVersion)skillPanel.open(skillVersion)
+else if(globalView)globalPanel.open(globalId)
+else reload()

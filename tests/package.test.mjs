@@ -53,6 +53,9 @@ test('the program, MCP and VSIX ship with the same version, attribution and stan
     assert.ok(files.get(name).includes('Apache-2.0'),name)
   }
   assert.match(files.get('.github/workflows/ci.yml'),/node scripts\/check-release.mjs --git/)
+  assert.match(files.get('.github/workflows/ci.yml'),/node scripts\/check-upgrade.mjs/)
+  assert.match(files.get('.github/workflows/ci.yml'),/fetch-depth: 0/)
+  for(const name of ['scripts/check-upgrade.mjs','docs/preferences.md','docs/skills.md'])assert.ok(files.has(name),name)
   for(const step of files.get('.github/workflows/ci.yml').split('\n').filter(line=>line.includes('uses:'))){
     assert.match(step,/actions\/[a-z-]+@[a-f0-9]{40} /)
   }

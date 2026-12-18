@@ -38,7 +38,7 @@ const kinds={project:'项目目标',progress:'当前进度',decisions:'重要决
 const states={verified:'已验证',request:'用户要求',hypothesis:'推测',limitation:'局限性',open:'未解决',mixed:'分项标注',needsReview:'来源待复核',discussion:'讨论中',pending:'待决定',selected:'已选定',rejected:'已否定',completed:'报告完成',obsolete:'已失效'}
 const modes={strict:'严格模式',standard:'标准模式',encrypted:'加密模式',locked:'缓存未解锁'}
 const clients={codex:'Codex',antigravity:'Antigravity'}
-const categories={general:'通用项目',research:'研究项目',software:'软件开发',learning:'学习项目',writing:'文档创作'}
+const categories={general:'通用项目',research:'研究项目',software:'软件开发',learning:'学习项目',writing:'文档创作',game:'游戏开发',hardware:'硬件开发',career:'职业求职',product:'产品与运营'}
 const filters={...layers,...kinds}
 let data,rows=[],group='all',selected,ascending=false,timeout
 const dialog=$('#modal'),search=$('#search'),filter=$('#filter'),nav=$('nav')
@@ -47,7 +47,8 @@ if(projectRoute){
   document.body.classList.add('fromHub')
   $('#toHub').hidden=false
 }
-const secret=location.hash.slice(1)||sessionStorage.getItem('am')
+const [credential,viewName,reviewId]=location.hash.slice(1).split(':')
+const secret=credential||sessionStorage.getItem('am')
 if(secret)sessionStorage.setItem('am',secret)
 history.replaceState(null,'',location.pathname)
 function el(tag,cls='',...children){
@@ -98,14 +99,18 @@ async function load(){
     const checks=new Map((data.organize?.history?.items??[]).map(x=>[x.noteId,x.concerns]))
     rows=[...data.notes.map(r=>({...r,layer:'long',concerns:checks.get(r.id),at:new Date(r.date+'T00:00:00').getTime(),state:r.obsolete?'obsolete':r.flags.length>1?'mixed':r.flags[0]})),
       ...data.recent.map(r=>({...r,title:r.summary.split(' · ')[1]?.split('、').join(' · ')||r.summary,body:r.summary}))]
-    $('#project').textContent=projectRoute?data.label:data.project
+    $('#project').textContent=projectRoute||['review','diagnostics','preferences'].includes(viewName)?data.label:data.project
     $('#project').title=data.project
     $('#mode').textContent=modes[data.cache.mode]
     $('#categoryName').textContent=categories[data.category]
     $('#health').textContent=data.events.unavailable?'诊断不可用':data.events.rejected?data.events.rejected+' 次未写入':data.events.sessions?'已保存 '+data.events.saves+' 条':'暂无会话回执'
+    if(data.writeback?.mcpFailures)$('#health').textContent=data.writeback.mcpFailures+' 次工具异常'
+    else if(data.writeback?.hookFailures)$('#health').textContent=data.writeback.hookFailures+' 次轮次检查拦截'
+    else if(!data.events.unavailable&&!data.events.sessions&&data.writeback?.capabilities.codex==='signals')$('#health').textContent='待验证项目回调'
     if(data.writeback?.pending)$('#health').textContent=data.writeback.pending+' 项待复核'
+    else if(data.writeback?.preferences?.length)$('#health').textContent=data.writeback.preferences.length+' 项偏好待决定'
     $('#compact').disabled=!data.cache.short
-    $('#clear').disabled=!data.recent.length
+    $('#clear').disabled=!data.recent.length&&!data.cache.drafts
     render()
   }catch(e){
     const message=e instanceof TypeError?'本机连接已关闭。请重新启动管理台。':e.message
@@ -116,12 +121,44 @@ async function load(){
     toast(message)
   }
 }
+// Keep the label outside the scrolling rail so it remains visible in icon mode.
+const navHelp=$('#navHelp')
+let navTarget
+function hideNavHelp(){
+  navHelp.hidden=true
+  navTarget=null
+}
+function positionNavHelp(){
+  if(!navTarget)return
+  const r=navTarget.getBoundingClientRect(),rail=nav.getBoundingClientRect()
+  if(!r.width||r.bottom<=rail.top||r.top>=rail.bottom)return hideNavHelp()
+  const x=Math.min(rail.right+6,innerWidth-navHelp.offsetWidth-8)
+  const y=Math.min(r.top+(r.height-navHelp.offsetHeight)/2,innerHeight-navHelp.offsetHeight-8)
+  navHelp.style.left=Math.max(8,x)+'px'
+  navHelp.style.top=Math.max(8,y)+'px'
+}
+function showNavHelp(e){
+  const b=e.target.closest('button')
+  if(!b||b===navTarget||e.pointerType==='touch'||e.type==='focusin'&&!b.matches(':focus-visible'))return
+  navTarget=b
+  navHelp.textContent=b.dataset.help||b.getAttribute('aria-label')
+  navHelp.hidden=false
+  positionNavHelp()
+}
+nav.addEventListener('pointermove',showNavHelp)
+nav.addEventListener('pointerout',e=>{if(!navTarget?.contains(e.relatedTarget))hideNavHelp()})
+nav.addEventListener('focusin',showNavHelp)
+nav.addEventListener('focusout',hideNavHelp)
+nav.addEventListener('scroll',positionNavHelp)
+nav.addEventListener('click',hideNavHelp)
+window.addEventListener('resize',hideNavHelp)
+window.addEventListener('blur',hideNavHelp)
 function navigation(selector,options){
   const buttons=Object.entries(options).map(([key,label])=>{
     const count=rows.filter(x=>inGroup(x,key)).length
     const b=button('',()=>{if(['organize','diagnostics','research'].includes(group))search.value='';group=key;filter.value='';selected=null;nav.classList.remove('expanded');render()},key,key)
     b.setAttribute('aria-current',key===group)
-    b.setAttribute('aria-label',label+' '+count);b.title=label+' · '+count
+    b.setAttribute('aria-label',label+' '+count);b.dataset.help=label+' · '+count+' 条'
     b.append(el('span','name',label),el('span','number',String(count)))
     return b
   })
@@ -133,6 +170,7 @@ function empty(title,explain,btn){
   return box
 }
 function render(){
+  hideNavHelp()
   navigation('#layers',layers);navigation('#kinds',kinds)
   const studyAvailable=typeof researchPanel!=='undefined'&&(data.category==='research'||data.recent.some(x=>x.study))
   $('#research').hidden=!studyAvailable
@@ -144,7 +182,7 @@ function render(){
   const inspecting=group==='diagnostics'
   const available=!!data.organize&&typeof organizer!=='undefined'&&typeof knowledge!=='undefined'
   $('#organize').disabled=!available
-  $('#organize').title=available?'整理与回顾':'请从桌面重新打开新版记忆中心'
+  $('#organize').dataset.help=available?'整理与回顾':'整理与回顾 · 请从桌面重新打开新版记忆中心'
   $('#reviewCount').textContent=data.organize?.drafts?.length||''
   $('#organize').setAttribute('aria-current',String(organizing))
   $('#diagnostics').setAttribute('aria-current',String(inspecting))
@@ -242,7 +280,7 @@ function modal(title,content,buttons=[]){
 const cancel=()=>button('取消',()=>dialog.close(),'outline')
 const tips={
   strict:'仅使用长期 Markdown。切换到这里会清空临时记忆。',
-  standard:'在本机保留话题、任务进度和脱敏研究摘要。现有客户端默认可整理临时话题，不保存对话原文。',
+  standard:'本机明文保留话题、任务进度、脱敏研究摘要和待复核草稿。草稿最多保留 7 天，不参与召回。标准模式不保存对话原文。',
   encrypted:'额外保留通过过滤的原文。需要在管理台与客户端环境提供同一密钥。'
 }
 function categorySettings(){
@@ -252,6 +290,7 @@ function categorySettings(){
     research:'复核证明、推导、反例与实验。新成果须有项目内依据。',
     software:'关注复现步骤、缺陷根因、回归结果与已采纳的架构决策。',
     learning:'关注已核实的错因、订正结果和需要巩固的知识。',
+    game:'关注游戏玩法、引擎和资源验证。',hardware:'关注设计审查、电路测量和故障定位。',career:'关注求职流程和岗位分析，保护个人资料。',product:'关注需求验证和运营决策。',
     writing:'关注文稿校对、结构调整和已确认的术语约定。'
   }
   const controls=Object.entries(categories).map(([value,label])=>{
@@ -333,7 +372,7 @@ async function attempt(fn){
 function review(request,back){
   attempt(async()=>{
     const plan=await api(request)
-    const cleanup=plan.expiring?.short>0||plan.expiring?.stage>0
+    const cleanup=plan.expiring?.short>0||plan.expiring?.stage>0||plan.expiring?.drafts>0
     const danger=cleanup||['delete','clear','forget','purgeHistory'].includes(request.op)||request.mode==='strict'
     const ok=button(cleanup?'应用并清理':danger?'确认删除':'确认应用',()=>attempt(async()=>{
       ok.disabled=true
@@ -355,6 +394,8 @@ function review(request,back){
 function diagnostics(){
   const r=data.receipt,e=data.events
   const entries=[el('p','','最近 24 小时 · 全项目会话统计')]
+  if(data.writeback?.mcpFailures)entries.push(el('p','','MCP 工具异常 '+data.writeback.mcpFailures+' 次，单独统计，详见近期回执。'))
+  if(data.writeback?.hookFailures)entries.push(el('p','','轮次检查拦截 '+data.writeback.hookFailures+' 次，详见近期回执。'))
   if(e.unavailable)entries.push(el('p','','会话统计暂不可用。'))
   else entries.push(facts([['会话',e.sessions],['召回注入',e.injected],['收尾提醒',e.reminders],['预览',e.previews],['已保存',e.saves],['拒绝或冲突',e.rejected]]))
   if(r.status==='latest_session'){
@@ -413,8 +454,38 @@ filter.onchange=search.oninput=()=>{
 }
 document.addEventListener('keydown',e=>{
   if(dialog.open)return
-  if(e.key==='Escape'){nav.classList.remove('expanded');document.body.classList.remove('reading')}
+  if(e.key==='Escape'){hideNavHelp();nav.classList.remove('expanded');document.body.classList.remove('reading')}
   if(e.key==='/'&&!search.disabled&&!e.target.matches('input,textarea,select')){e.preventDefault();search.focus()}
 })
 window.addEventListener('pageshow',event=>{if(event.persisted&&projectRoute)location.reload()})
-load()
+load().then(async()=>{
+  if(data&&viewName==='preferences'){
+    writebackPanel.open('preferences')
+    return
+  }
+  if(data&&viewName==='diagnostics'){
+    writebackPanel.open('all',reviewId||'')
+    return
+  }
+  if(!data||viewName!=='review')return
+  writebackPanel.open('pending')
+  if(!reviewId)return
+  for(let attempt=0;attempt<8&&group==='diagnostics';attempt++){
+    const card=document.getElementById('review-'+reviewId)
+    if(card){
+      const parent=card.closest('details.wb-turn')
+      if(parent)parent.open=true
+      const bounds=card.getBoundingClientRect()
+      if(bounds.top<0||bounds.bottom>window.innerHeight)card.scrollIntoView({block:'start'})
+      card.classList.add('wb-target')
+      return
+    }
+    const turn=data.writeback.recent.find(r=>r.items.some(i=>i.id===reviewId))
+    if(!turn||turn.closed)break
+    if(!attempt)toast('这一轮还在收尾，正在等待复核内容…')
+    await new Promise(done=>setTimeout(done,1500))
+    if(dialog.open||group!=='diagnostics'||search.value)return
+    await load()
+  }
+  if(group==='diagnostics')toast('此项已处理、已过期或仍在收尾，请查看当前待复核列表。')
+})

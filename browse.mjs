@@ -19,7 +19,10 @@ async function main() {
       if(/^y$/i.test(raw.trim())){
         if(JSON.stringify(onboard(values))!==JSON.stringify(plan))throw Error('预览已变化，请重新检查')
         onboard({...values,apply:true})
-        line('  已接入。请在 Codex 审阅工作区与钩子，重新开启对话。')
+        line('  已接入。请在 Codex 用 /hooks 审阅项目钩子，重新开启对话。')
+        const {hookHealth}=await import('./lib/hook-health.mjs')
+        const p=projects().find(x=>x.id===plan.project)
+        if(p)line('  接入检查 · '+(await hookHealth(p)).message)
       }
       break
     }

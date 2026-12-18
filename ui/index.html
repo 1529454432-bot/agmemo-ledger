@@ -29,12 +29,12 @@
 <main>
   <nav aria-label="记忆分类">
     <h2>记忆库</h2><div id="layers"></div>
-    <button id="research" title="实验记录" aria-label="实验记录" hidden><span data-icon="flask"></span><span class="name">实验记录</span><span class="number" id="runCount"></span></button>
-    <button id="organize" title="整理与回顾" aria-label="整理与回顾" disabled><span data-icon="organize"></span><span class="name">整理与回顾</span><span class="number" id="reviewCount"></span></button>
+    <button id="research" aria-label="实验记录" hidden><span data-icon="flask"></span><span class="name">实验记录</span><span class="number" id="runCount"></span></button>
+    <button id="organize" aria-label="整理与回顾" disabled><span data-icon="organize"></span><span class="name">整理与回顾</span><span class="number" id="reviewCount"></span></button>
     <h2>长期分类</h2><div id="kinds"></div>
     <div class="spacer"></div>
-    <button id="category" class="diag" title="项目写回规则" aria-label="项目写回规则"><span data-icon="rules"></span><span>写回规则<small id="categoryName">项目类别</small></span><span data-icon="chevron"></span></button>
-    <button id="diagnostics" class="diag" title="写回诊断" aria-label="写回诊断"><span data-icon="pulse"></span><span>写回诊断<small id="health">等待回执</small></span><span data-icon="chevron"></span></button>
+    <button id="category" class="diag" aria-label="项目写回规则"><span data-icon="rules"></span><span>写回规则<small id="categoryName">项目类别</small></span><span data-icon="chevron"></span></button>
+    <button id="diagnostics" class="diag" aria-label="写回诊断"><span data-icon="pulse"></span><span>写回诊断<small id="health">等待回执</small></span><span data-icon="chevron"></span></button>
   </nav>
   <section class="feed" aria-label="记忆列表">
     <div class="feedhead"><button id="filters" aria-label="显示分类" title="显示分类"><span data-icon="menu"></span></button>
@@ -55,5 +55,6 @@
   <div id="dialogactions"></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
+<div id="navHelp" role="tooltip" hidden></div>
 </body>
 </html>

@@ -1,0 +1,38 @@
+:root{
+  font:15px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  color:#1b2f26;background:#f6f8f4;font-synthesis:none;
+  --line:#dce4db;--muted:#5b7065;--green:#175644
+}
+*{box-sizing:border-box}
+body,h1,h2,p,dl,dd,pre{margin:0}
+main{width:min(700px,100% - 32px);margin:clamp(18px,6vh,80px) auto}
+header{display:flex;align-items:center;gap:9px;font-weight:650;font-size:19px;letter-spacing:-.5px;margin:0 0 20px 2px}
+header span{border-left:1px solid #cddacf;margin-left:5px;padding-left:14px;font-size:14px;font-weight:450;color:var(--muted)}
+article{padding:clamp(18px,5vw,34px);background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 6px 20px #1b2f2606}
+h1{font-size:clamp(23px,4vw,29px);line-height:1.35;letter-spacing:-.03em}
+#status{margin-top:10px;color:var(--muted)}
+#status:empty{display:none}
+#reopen{margin-top:22px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}
+dl div{padding:10px 16px;background:#eef5f0;border-radius:10px}
+dt{font-size:13px;color:var(--muted)}
+dd{font-weight:600;overflow-wrap:anywhere}
+h2{font-size:15px;font-weight:600}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px;padding:16px;border:1px solid var(--line);border-radius:10px;tab-size:4}
+aside{display:flex;align-items:flex-start;gap:8px;color:#79511e;background:#fdf7e9;border-radius:10px;padding:12px 14px;font-size:14px}
+aside svg{flex:none;margin-top:2px}
+footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:26px}
+#remaining{margin-right:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+button{background:white;color:#334d40;border:1px solid var(--line);border-radius:9px;font:inherit;padding:9px 17px;cursor:pointer}
+button:enabled:hover{background:#e8f0e9}
+button:disabled{opacity:.62;cursor:default}
+button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+#approve{background:var(--green);color:white;border-color:transparent;font-weight:550}
+#approve:enabled:hover{background:#0e4233}
+#approve.stop{background:#973624}
+#approve.stop:enabled:hover{background:#782919}
+@media(max-width:530px){
+  dl{grid-template-columns:1fr;gap:6px;margin:18px 0}
+  #remaining{flex-basis:100%}
+  footer button{flex:auto;padding:10px 7px}
+}

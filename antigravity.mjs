@@ -5,8 +5,10 @@ import {context,render,search} from './lib/search.mjs'
 import {status} from './lib/store.mjs'
 import {stdinText} from './lib/service.mjs'
 import {update,bump} from './lib/turns.mjs'
-import {beginRecent,endRecent,recall} from './lib/recent.mjs'
-import {invitation,endActivity} from './lib/session.mjs'
+import {beginRecent,endRecent,finishDrafts,recall} from './lib/recent.mjs'
+import {invitation,endActivity,assessmentReminder,assessmentIntent} from './lib/session.mjs'
+import {releaseReminder} from './lib/skills.mjs'
+import {preferenceGuide} from './lib/preference-choice.mjs'
 import {instruction,policy,writer,serverName,classification,userText,infer} from './lib/policy.mjs'
 import {deny} from './lib/rejections.mjs'
 import {checkEvent} from './lib/writeback.mjs'
@@ -35,11 +37,11 @@ function fields(call){
 }
 function checkTool(input,edit,info,sig,pre,p,plan){
   const args=fields(input.toolCall)
-  const code=edit(s=>{
+  const code=edit((s,discard)=>{
     if(pre&&!args)return 'BAD_ARGUMENTS'
     if(pre&&info.code&&!['QUESTION','NO_TASK'].includes(info.code)&&s.sig!==sig)return info.code
     const id=input.toolCall.id??input.toolCall.toolCallId??'single'
-    return checkEvent(p,s,{sig,args,pre,id,input,plan})??false
+    return checkEvent(p,s,{sig,args,pre,id,input,plan,client:'antigravity',discard})??false
   })
   return pre&&code!==false?deny(code||'STATE_UNAVAILABLE'):{}
 }
@@ -69,11 +71,11 @@ async function handle(input,p){
     return fresh===false?{}:{injectSteps:[evidence(p,'START',body)]}
   }
   const plan=input.permissionMode==='plan'||input.permission_mode==='plan'||input.mode==='plan'
-  const raw=policy(input.lastUserInput,p.category)
+  const raw=policy(input.lastUserInput,p.category,p.admission)
   const info=plan?{...raw,code:'READ_ONLY',readOnly:true,durable:false,explicit:false,follow:false,deferred:false,researchResult:false}:raw
   const {query}=info
   // Search length is bounded independently. A tool must match the full turn.
-  const sig=query||info.follow||info.pathOnly?hash(sid+'\0'+userText(input.lastUserInput)).slice(0,24):
+  const sig=query||info.follow||info.pathRedacted?hash(sid+'\0'+userText(input.lastUserInput)).slice(0,24):
     hash(sid+'\0blocked\0'+info.code).slice(0,24)
   if(signal){
     if(!plan&&!input.error)edit(s=>{if(s.sig===sig)observeTool(s,input.toolCall.name,fields(input.toolCall),input.result)})
@@ -114,7 +116,7 @@ async function handle(input,p){
     if(query){
       const result=await search(p,{query,limit:5,automatic:true})
       result.hits=result.hits.filter(r=>!['project','progress'].includes(r.kind)).slice(0,3)
-      const body=result.hits.length?render(result,1680,{contextOnly:true}):''
+      const body=result.hits.length||result.shared?.length?render(result,1680,{contextOnly:true}):''
       if(body&&hash(body)!==state?.previous){
         injectSteps.push(evidence(p,'RECALL',body))
         edit(s=>{
@@ -126,39 +128,51 @@ async function handle(input,p){
       }
     }
     if(state)try{
-      const recent=state.task&&!info.pathOnly&&recall(p,input.lastUserInput,{client:'antigravity',sid,context:state.task})
+      const recent=state.task&&!info.pathRedacted&&recall(p,input.lastUserInput,{client:'antigravity',sid,context:state.task})
       if(recent)injectSteps.push(evidence(p,'RECENT',recent))
-      beginRecent(p,'antigravity',sid,sig+':'+state.round,state.task?input.lastUserInput:null,Date.now(),state.task)
+      const notice=beginRecent(p,'antigravity',sid,sig+':'+state.round,state.task?input.lastUserInput:null,Date.now(),state.task)
+      if(notice)injectSteps.push(message(notice))
     }catch{}
     if(state?.deferred)injectSteps.push(message(deferredGuide))
-    if(intent.durable||intent.researchResult)injectSteps.push(message(instruction(p)+classification(input.lastUserInput,intent)+'报告具体原因和处理入口，仅继续获准的独立项。'))
-    const offer=state&&!intent.readOnly&&!intent.choiceIssue?invitation(p,'antigravity',sig,edit):''
+    const hint=plan||intent.readOnly?'':(await import('./lib/skills.mjs')).skillHint(p,input.lastUserInput,'antigravity')
+    if(hint)injectSteps.push(message(hint))
+    if(intent.durable||intent.researchResult)injectSteps.push(message(instruction(p)+(preferenceGuide(intent.preferences)||classification(input.lastUserInput,intent))+'报告具体原因和处理入口，仅继续获准的独立项。'))
+    const request=state&&!plan?assessmentIntent(input.lastUserInput,intent):''
+    const offer=state&&(request||!intent.readOnly&&!intent.choiceIssue)?invitation(p,'antigravity',sig,edit,request):''
     if(offer)injectSteps.push(message(offer))
     return injectSteps.length?{injectSteps}:{}
   }
   if(pre||event==='PostToolUse')return checkTool(input,edit,info,sig,pre,p,plan)
   if(event==='Stop'){
-    let round,result
+    let round,result,id
     const remind=edit(s=>{
       if(s.sig!==sig||s.ended)return false
       round=s.round
       bump(s,'stops')
+      const idle=!plan&&!input.error&&input.fullyIdle===true&&!input.continuationActive&&input.terminationReason==='NO_TOOL_CALL'
+      const release=idle?releaseReminder(p,s,input.lastAssistantMessage,input.executionNum===0):null
+      if(idle&&input.executionNum===0){
+        const assess=assessmentReminder(s)
+        if(assess)return {assess:[assess,release].filter(Boolean).join('\n')}
+      }
       const should=closeReview(s,input.lastAssistantMessage,{
         canAsk:input.fullyIdle===true&&!input.continuationActive&&input.executionNum===0&&input.terminationReason==='NO_TOOL_CALL',
         cancelled:plan||!!input.error||['USER_CANCELED','ERROR'].includes(input.terminationReason)})
       if(should)bump(s,'reminders')
-      else {s.ended=true;result=cacheResult(s)}
-      return should?{explicit:s.explicit,researchResult:s.researchResult,deferred:s.outcome?.deferred}:false
+      else if(release)return {assess:release}
+      else {s.ended=true;id=s.outcome?.id;result=cacheResult(s)}
+      return should?{release,explicit:s.explicit,researchResult:s.researchResult,deferred:s.outcome?.deferred}:false
     })
     // Reconcile Markdown edits made by either client. A failed cache refresh
     // must not trigger a new invocation or interfere with the user's work.
+    if(round&&!remind)try{finishDrafts(p,id,result?.trace)}catch{}
     if(round&&!remind)try{
       endActivity(p,'antigravity')
       const normal=input.terminationReason==='NO_TOOL_CALL'&&input.fullyIdle===true&&!input.error
       endRecent(p,'antigravity',sid,sig+':'+round,normal&&result?input.lastAssistantMessage:null,Date.now(),result)
     }catch{}
     if(input.terminationReason!=='USER_CANCELED')await status(p).catch(()=>{})
-    if(remind)return {decision:'continue',reason:completionGuide+instruction(p)+(remind.deferred?deferredGuide:classification(input.lastUserInput,remind))}
+    if(remind)return {decision:'continue',reason:remind.assess??completionGuide+instruction(p)+(remind.deferred?deferredGuide:classification(input.lastUserInput,remind))+(remind.release??'')}
   }
   return {}
 }

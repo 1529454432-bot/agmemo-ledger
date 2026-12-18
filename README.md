@@ -2,9 +2,11 @@
 
 **Project memory for AI agents, with sources you can check.**
 
+[Download the latest release](https://github.com/1529454432-bot/agmemo-ledger/releases/latest) · [Review preferences](docs/preferences.md) · [Manage skills](docs/skills.md)
+
 [简体中文](README.zh-CN.md) · [Quick start](#try-it-in-a-minute) · [Writeback](docs/writeback.md) · [Try Gemini](docs/try-gemini.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
-Last month you fixed an export bug in Antigravity and recorded why exports must keep the original date. Today you open the project in Codex. It can find that decision and the test you cited. Switch projects and the same search will only see the new project's notes.
+Last month you fixed an export bug in Antigravity and recorded why exports must keep the original date. Today you open the project in Codex. It can find that decision and the test you cited. Other projects cannot search that private note.
 
 Agmemo Ledger keeps decisions, findings and failures in project-local Markdown. Each project has a separate, rebuildable SQLite index. The CLI, launcher and integrations retain the **AgentMemory** name for compatibility.
 
@@ -12,7 +14,17 @@ Agmemo Ledger keeps decisions, findings and failures in project-local Markdown. 
 
 *Offline simulation using the local MCP implementation. The clients and projects are fictional. No account, API key, model download or npm install is required for this demo.*
 
+## Share summaries and skills across projects
+
+The [shared memory center](docs/portable.md#共享记忆中心) scores each summary for reuse across tasks and within a project category. **Global summaries reach all projects. Category summaries reach matching projects, including future ones.** Source notes stay local. Eligible scores of 85–100 can trigger automatic sharing. You can withdraw a summary from its notification. Review scores of 70–84 in your current browser after pairing, or use the full hub to adjust access. Historical migration requires a separate preview and confirmation in the hub or a separately paired migration page.
+
+Projects using an existing client can assess newly saved notes in the same turn. The [assessment queue](docs/portable.md#什么时候评估怎样处理积压) shows wait reasons and per-project limits. Prioritize a future assessment or confirm a single batch through the local Codex CLI. Instructions for an existing skill can become maintenance suggestions.
+
+The local hub's **全局技能库** manages a secondary GPT account and Gemini Web separately for each project. Set access for all projects, one project category, or individual projects. New projects inherit confirmed defaults with per-skill exclusions. New text-only guides support AI scope recommendations with human approval. Review source changes and switch or roll back stable snapshots in the hub. You can opt into automatic updates for simple prose changes. Changes to code and permissions require review. Each external question requires a separate local confirmation showing the destination and exact text. Supported Gemini releases expose worker status and separate approvals for warm-up and shutdown. See [installation and revocation](docs/portable.md#全局技能库) and [trust boundaries](SECURITY.md).
+
 ## What the next agent sees
+
+Sensitive local evidence isolates the affected proposal. Other independently approved entries can still proceed. A reference may select complete lines, for example `docs/checks.md#L12-L20`. The full file is fingerprinted and rechecked. See [per-item isolation and evidence ranges](docs/writeback.md#单项隔离与精确引用).
 
 | During the work | At handoff |
 | --- | --- |
@@ -130,17 +142,25 @@ Suggested handoff rule for an agent that supports MCP
 
 ## Choose write rules per project
 
-Open **写回诊断** to review findings, see matched receipts and inspect saved versions. Check each independent outcome, including reproduced failures and counterexamples. A follow-up can continue a task in the same client session for 60 idle minutes by default, or 24 hours in research projects. It carries no authorization. Each new finding needs its own preview and matching confirmation, with a default limit of three per turn.
+Open **写回诊断** to review findings, see matched receipts and inspect saved versions. Check each independent outcome, including reproduced failures and counterexamples. A follow-up can continue a task in the same client session for 60 idle minutes by default, or 24 hours in research projects. It carries no authorization. Each new finding needs its own preview and matching confirmation.
 
-Submit up to eight independent candidates together. The current agent may recheck the evidence and correct a `revise` item once by default, before a formal write. Only `ready` items get a preview. A pending preference can wait while the other findings proceed. Permission denial and unknown tool results stop the turn.
+Follow a local diagnostic link from chat to inspect failed writes even if no hook reached the project. Open **近期回执 → 接入检查** or run `node cli.mjs writeback health -p demo` to check Codex configuration, trust and recent callbacks. Review any trust decisions yourself in `/hooks`. See the [diagnostic guide](docs/writeback.md#从对话排查写回失败).
+
+There is no per-turn save cap by default. Submit new findings in batches of one to eight. To set a project limit, open **写回诊断 → 复核设置**, uncheck **单轮写入不限量** and enter a positive integer. The cap counts ready reservations and saved items across all batches in the turn. Upgrades keep existing numeric overrides. Set `maxEntries` to 0 to restore unlimited saves.
+
+The current agent may recheck the evidence and correct a `revise` item once by default, before a formal write. Only `ready` items get a preview. A pending preference can wait while the other findings proceed. Permission denial and unknown tool results stop the turn.
 
 Open **写回诊断 → 隐私与写入设置** to set installation defaults or project overrides. A scope prompt lets you choose this task only, a project convention in `decisions.md`, or a personal preference confined to this project. **原因与趋势** shows recent correction outcomes, manual review and refusal reasons. Run `node --test tests/admission-eval.test.mjs` for a small offline Chinese, English and mixed-language regression suite.
+
+All project categories default to masking recognizable local paths before assessing a request. Existing `paths: block` settings take precedence. The receipt indicates redaction. Candidates still require their own privacy checks and project-relative evidence. See [path handling](docs/writeback.md#路径脱敏).
+
+Open **写回诊断 → 待复核** or follow a local review link from chat. Review the proposed text, evidence, limitations and question directly on the card. Editing requires a fresh preview. Standard mode holds eligible sanitized drafts locally in plain text for up to seven days. Encrypted mode seals them with the cache. Strict mode keeps no drafts. Drafts stay out of recall. See the [review and practice guide](docs/writeback.md#从对话进入复核).
 
 Group findings with a common reference in the optional `claims` array. Include a separate `verify` plan for each hypothesis. Automatic recall keeps limitations with measured results and excludes standalone conjecture. Use `search --confidence uncertain` to find items that need review. **来源复核** in the organizer shows source drift, conflicts and age reminders. Under **近期回执**, rate incorrect refusals, omissions and low-value entries. Rates reflect only explicitly rated samples.
 
 Software, research, learning, writing and general profiles are available. Review limits and manual-only categories under **复核设置**. Standard caching adds bounded task and evidence labels. A second local check can surface omissions at a later visit without starting a model. A separate, explicitly confirmed model review is optional. See the [writeback guide](docs/writeback.md).
 
-General is the default for existing and new projects. In the manager, open **写回规则** and preview **研究项目**. Alternatively, run `node cli.mjs category research -p demo` and add `--apply` after review. Use `category status` to check the setting and `category general` to revert. Temporary caching is independent.
+Projects without a category use `general` and receive no automatic category grants. Changing a category changes access to shared summaries. In the manager, open **写回规则** and preview **研究项目**. Alternatively, run `node cli.mjs category research -p demo` and add `--apply` after review. Use `category status` to check the setting and `category general` to revert. Temporary caching is independent.
 
 Research recognizes tasks such as “Can you prove this theorem?” A new verified finding needs a project reference and a summary of the method, result and scope. These findings go to progress or mistakes. A question cannot establish a preference or decision. The agent must review the evidence. Ordinary discussion, read-only requests and opt-outs remain excluded.
 

@@ -50,7 +50,7 @@ function pair(t,actor){
     return hook('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true,continuationActive:false,executionNum:0,
       last_assistant_message:'已检查。',lastAssistantMessage:'已检查。',stop_hook_active:false})
   }
-  return {...f,start,before,after,send,call,save,stop}
+  return {...f,hook,start,before,after,send,call,save,stop}
 }
 
 

@@ -1,6 +1,6 @@
 # Release checklist · 发布检查表
 
-The preview has a [license](../LICENSE) under Apache-2.0 and [attribution](../NOTICE) to AgentMemory contributors. These steps separate repeatable local checks from evidence that requires an actual release host or another machine. A checked box here denotes a file present in the candidate.
+Agmemo Ledger has a [license](../LICENSE) under Apache-2.0 and [attribution](../NOTICE) to AgentMemory contributors. These steps separate repeatable local checks from evidence that requires an actual release host or another machine. A checked box here denotes a file present in the candidate.
 
 ## Included in the candidate
 
@@ -12,7 +12,7 @@ The preview has a [license](../LICENSE) under Apache-2.0 and [attribution](../NO
 ## Run locally for each candidate
 
 1. Start with a clean, committed checkout and no model or credentials. Run `node scripts/demo.mjs --en` and `node --test tests/*.test.mjs`. Expect four optional model tests to skip in this environment.
-2. Run `node scripts/package.mjs` and `node scripts/check-release.mjs --git`. From a source ZIP run the latter without `--git`. Check the two file hashes in `dist/SHA256SUMS.txt` independently. The verifier compares ZIP contents, creates two disposable projects, checks client configuration previews, writes and isolation, and rebuilds from the archive.
+2. Run `node scripts/package.mjs` and `node scripts/check-release.mjs --git`. From a source ZIP run the latter without `--git`. Check the two file hashes in `dist/SHA256SUMS.txt` independently. The verifier compares ZIP contents, creates two disposable projects, checks client configuration previews, writes and isolation, and rebuilds from the archive. In a full Git checkout, also run `node scripts/check-upgrade.mjs`. It reads the pinned v0.12.0 tree locally and verifies notes, retention, isolation and both generated and custom settings after upgrading two disposable projects. CI runs this exercise on Windows and Ubuntu. A downloaded ZIP has no Git history.
 3. Inspect the Git file list, commits and author information. Look for private paths, user names, real project data, local configuration, model weights and binaries. Review the GIF visually. The automated check covers the current tree only.
 4. On Windows x64, optionally install the verified model into a separate test installation and run the tests again. Inspect an isolated VSIX installation. With explicit authorization and a safe workspace, check the [Gemini handoff](try-gemini.md) and client permissions.
 5. Before upgrading, back up the local registry, notes and client settings. Review generated application paths. Confirm that a second initialization keeps existing Markdown and that an existing custom client setting is preserved.

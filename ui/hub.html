@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>记忆中心 · AgentMemory</title>
 <link rel="stylesheet" href="/hub.css">
+<link rel="stylesheet" href="/skills.css">
+<link rel="stylesheet" href="/global.css">
+<link rel="stylesheet" href="/migration.css">
+<script defer src="/skill-scope.js"></script>
+<script defer src="/skills.js"></script>
+<script defer src="/migration.js"></script>
+<script defer src="/global.js"></script>
 <script defer src="/hub.js"></script>
 </head>
 <body>
@@ -20,10 +27,23 @@
   </div>
 </header>
 <main class="container">
+  <div id="project-home">
   <section class="intro" aria-labelledby="heading">
     <div>
       <h1 id="heading">记忆中心</h1>
       <p>选择项目，查看和管理它的记忆。</p>
+      <div class="hub-tools">
+      <button id="open-global" aria-controls="global">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>
+        共享记忆中心<span id="global-count" hidden></span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      <button id="open-skills" aria-controls="skills">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M17 2q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5Z"/></svg>
+        全局技能库
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      </div>
     </div>
     <svg class="drawing" viewBox="0 0 320 152" aria-hidden="true" fill="none">
       <ellipse cx="166" cy="130" rx="119" ry="8" fill="#d5e2d7" opacity=".52"/>
@@ -74,10 +94,305 @@
     </div>
     <footer>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      <span>仅在打开项目后加载记忆内容。空闲 30 分钟后，管理页面会断开连接。</span>
+      <span>共享记忆按使用范围提供摘要。项目笔记保持隔离。管理页面空闲 30 分钟后断开连接。</span>
     </footer>
   </section>
+  </div>
+  <section id="global" aria-labelledby="global-heading" hidden>
+    <button id="close-global"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回记忆中心</button>
+    <h1 id="global-heading">共享记忆中心</h1>
+    <p class="global-intro">全局记忆可用于所有项目，同类共享只适用于指定类别。你可以调整每条记忆的使用范围，来源笔记保持隔离。</p>
+    <p id="global-mask" hidden>内容已隐藏。点击顶部的眼睛图标即可继续审核。</p>
+    <p id="global-notice" role="status" aria-live="polite"></p>
+    <div id="global-work" hidden>
+      <div id="global-migration-panel" hidden></div>
+      <section id="global-assessment" aria-label="共享记忆评估" hidden>
+        <div class="global-head">
+          <strong id="global-stats"></strong>
+          <div class="global-tools">
+            <button id="global-migration" aria-controls="global-migration-panel" hidden>项目分类与迁移</button>
+            <button id="global-diagnose" aria-expanded="false" aria-controls="global-diagnostics">逐条诊断</button>
+            <button id="global-settings" aria-expanded="false" aria-controls="global-options">评估设置</button>
+            <button id="global-scan">增量评估</button>
+            <button id="global-rescan">重新评估</button>
+          </div>
+        </div>
+        <div id="global-options" hidden>
+          <label><input type="checkbox" id="global-client">使用来源项目的客户端 AI 逐条评估</label>
+          <label><input type="checkbox" id="global-auto">通过安全和适用范围检查后，允许自动收录 85–100 分的记忆</label>
+          <p>启用动态授权后，新收录的全局记忆默认供所有项目使用，同类共享默认供匹配的项目使用。新接入的项目也按范围继承。</p>
+          <p>70–84 分待审核，50–69 分列为备选，低于 50 分不推荐。疑似重复的记忆需要核对。关闭自动收录后，高分记忆也需审核。</p>
+          <p id="global-feedback"></p>
+        </div>
+        <div id="global-diagnostics" hidden>
+          <div class="global-tools">
+            <select id="global-outcome" aria-label="筛选评估结果"></select>
+            <select id="global-source" aria-label="筛选来源项目"></select>
+            <select id="global-code" aria-label="筛选原因"></select>
+          </div>
+          <p id="global-coverage"></p>
+          <ol id="global-report" aria-label="各条来源记忆的评估结果"></ol>
+        </div>
+        <div id="global-auto-notice" class="global-head" hidden>
+          <span></span><button id="global-auto-view" aria-pressed="false">查看或取消收录</button>
+        </div>
+      </section>
+      <div class="controls">
+        <div class="filters" role="group" aria-label="收录状态">
+          <button data-global-view="pending" aria-pressed="true">待审核<span>0</span></button>
+          <button data-global-view="reserve" aria-pressed="false">备选<span>0</span></button>
+          <button data-global-view="entries" aria-pressed="false">已收录<span>0</span></button>
+          <button data-global-view="ignored" aria-pressed="false">已忽略<span>0</span></button>
+        </div>
+        <div class="find">
+          <label class="search">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" id="global-search" autocomplete="off" aria-label="搜索记忆或来源项目" placeholder="搜索记忆或来源项目"><kbd>/</kbd>
+          </label>
+          <label class="sort">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7Z"/></svg>
+            <select id="global-filter" aria-label="筛选记忆分类"><option value="">全部分类</option></select>
+          </label>
+        </div>
+      </div>
+      <div id="global-policy-filter" class="global-tools" role="group" aria-label="筛选共享范围" hidden>
+        <button data-policy-filter="" aria-pressed="true">全部范围<span></span></button>
+        <button data-policy-filter="all" aria-pressed="false">全局记忆<span></span></button>
+        <button data-policy-filter="category" aria-pressed="false">同类共享<span></span></button>
+        <button data-policy-filter="selected" aria-pressed="false">指定项目<span></span></button>
+        <button data-policy-filter="none" aria-pressed="false">暂停共享<span></span></button>
+        <select id="global-class-filter" aria-label="筛选同类共享的项目类别" hidden></select>
+      </div>
+      <div id="global-undo-panel" role="status" hidden>
+        <span></span><button id="global-undo">撤销上一步</button>
+      </div>
+      <p id="global-unavailable" hidden></p>
+      <div id="global-empty" hidden>
+        <h2></h2><p></p><button id="global-reset">清除筛选</button>
+      </div>
+      <div id="global-layout" hidden>
+        <nav aria-label="选择记忆" id="global-nav">
+          <button id="global-choose" aria-controls="global-list" aria-expanded="false"></button>
+          <div id="global-list"></div>
+        </nav>
+        <section id="global-detail" aria-labelledby="global-detail-title">
+          <div class="global-head">
+            <h2 id="global-detail-title" tabindex="-1"></h2>
+            <span id="global-badge"></span>
+          </div>
+          <p id="global-origin"></p>
+          <section id="global-rating" aria-label="适用范围评估" hidden>
+            <strong id="global-recommendation"></strong>
+            <div id="global-scores"></div>
+            <p id="global-scenarios"></p>
+            <p id="global-boundary"></p>
+          </section>
+          <div class="global-head" id="global-analysis" hidden>
+            <strong id="global-score"></strong>
+            <div id="global-dimensions"></div>
+            <button id="global-reevaluate">重新评估此条</button>
+          </div>
+          <p id="global-reason"></p>
+          <p id="global-scope" hidden></p>
+          <details id="global-comparison" hidden>
+            <summary>对照来源摘要和 AI 建议</summary>
+            <div><p></p><p></p></div>
+          </details>
+          <aside id="global-similar" hidden>
+            <strong></strong>
+            <p></p>
+            <button id="global-merge">合并到已有记忆</button>
+            <small>在下方编辑合并后的文字。合并只沿用已有记忆的授权，确认前可核对接收项目。</small>
+          </aside>
+          <div class="global-fields">
+            <label>标题<input id="global-title" autocomplete="off" required minlength="2" maxlength="64"></label>
+            <label>分类<select id="global-kind"></select></label>
+          </div>
+          <label class="global-body">共享内容<span id="global-length"></span>
+            <textarea id="global-summary" rows="3" autocomplete="off" required minlength="12" maxlength="420" aria-describedby="global-limit"></textarea>
+          </label>
+          <p id="global-limit">保留可独立使用的结论，去掉项目名称、路径和私密信息。</p>
+          <section aria-labelledby="global-audience" id="global-grants">
+            <div id="global-sharing" class="global-fields" hidden>
+              <label>共享范围<select id="global-mode">
+                <option value="all">全局记忆 · 所有项目</option>
+                <option value="category">同类共享 · 指定类别</option>
+                <option value="selected">仅指定项目</option>
+                <option value="none">暂停共享</option>
+              </select></label>
+              <label hidden>项目类别<select id="global-category"></select></label>
+            </div>
+            <div class="global-head">
+              <h3 id="global-audience">可使用的项目 <span id="global-selected"></span></h3>
+              <button id="global-clear">清空选择</button>
+            </div>
+            <p id="global-help"></p>
+            <div id="global-projects"></div>
+          </section>
+          <div class="global-actions">
+            <button id="global-reset-edit" hidden>还原更改</button>
+            <button id="global-revoke" hidden>取消收录</button>
+            <button id="global-exclude" hidden>永久排除</button>
+            <button id="global-toggle"></button>
+            <button id="global-ignore"></button>
+            <button id="global-save"></button>
+          </div>
+          <details id="global-history">
+            <summary>版本历史与回滚</summary>
+            <ol></ol>
+          </details>
+        </section>
+      </div>
+    </div>
+  </section>
+  <dialog id="global-confirm" aria-labelledby="global-prompt" aria-describedby="global-effect">
+    <div class="global-confirm-body">
+      <h2 id="global-prompt"></h2>
+      <p id="global-effect"></p>
+      <div id="global-before" hidden></div>
+      <div id="global-preview">
+        <h3></h3><p></p>
+        <h4>共享范围</h4><div id="global-policy-preview"></div>
+        <h4>变更后可使用的项目</h4><div id="global-recipients"></div>
+      </div>
+    </div>
+    <div class="global-actions">
+      <button id="global-cancel" autofocus>取消</button>
+      <button id="global-apply">确认</button>
+    </div>
+  </dialog>
+  <section id="skills" aria-labelledby="skills-title" hidden>
+    <button id="close-skills"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回记忆中心</button>
+    <h1 id="skills-title">全局技能库</h1>
+    <p class="skill-intro">先选择技能，再核对内容和项目授权。共享技能不会共享项目记忆。</p>
+    <div id="skill-notice" role="status" aria-live="polite"></div>
+    <div id="skill-work" hidden>
+      <div class="skill-layout">
+        <section class="skill-directory" aria-label="技能目录">
+          <div class="skill-filters">
+            <label class="search">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input type="search" id="skill-query" autocomplete="off" aria-label="搜索技能" placeholder="搜索技能、用途或 ID"><kbd>/</kbd>
+            </label>
+            <select id="skill-kind" aria-label="筛选技能">
+              <option value="">全部技能</option>
+              <option value="adapter">子代理</option>
+              <option value="guide">文字技能</option>
+              <option value="attention">待处理</option>
+              <option value="all">所有项目</option>
+              <option value="category">同类项目</option>
+              <option value="manual">逐项目授权</option>
+            </select>
+          </div>
+          <div class="skill-pager">
+            <span id="skill-matches" role="status" aria-live="polite"></span>
+            <button id="skill-prev" aria-label="上一页技能" title="上一页">‹</button>
+            <button id="skill-next" aria-label="下一页技能" title="下一页">›</button>
+          </div>
+          <div id="skill-cards" role="group" aria-label="选择技能"></div>
+          <div id="skill-no-match" hidden>没有匹配的技能。<button id="skill-reset">清空筛选</button></div>
+        </section>
+        <section class="skill-grants" aria-labelledby="skill-current">
+        <div class="skill-head">
+          <div><h2 id="skill-current" tabindex="-1"></h2><p id="skill-description"></p></div>
+        </div>
+        <p id="skill-reason" hidden></p>
+          <details class="skill-help"><summary>使用方法与注意事项</summary><p id="skill-usage"></p><p>在已授权的项目中，直接告诉助手想用哪个子代理、要它核对什么。助手会提供本机确认入口。首次接入后，请重新连接已有客户端。用量只统计当前授权期间收到的结果，停用或切换权限时清空。</p></details>
+        <section id="skill-releases" aria-labelledby="release-title" hidden>
+          <div class="release-summary">
+            <div>
+              <h2 id="release-title">子代理稳定版 <code id="release-current"></code></h2>
+              <p id="release-status"></p>
+            </div>
+            <div>
+              <h3>开发版 <code id="release-development"></code></h3>
+              <p id="release-changes"></p>
+            </div>
+            <button id="release-update" hidden>查看更新</button>
+          </div>
+          <details id="release-history">
+            <summary><span>版本历史与回滚</span><span id="release-count"></span></summary>
+            <ul id="release-versions"></ul>
+          </details>
+          <p id="release-masked" hidden>显示项目名称后才能管理版本。</p>
+        </section>
+        <p class="skill-guide" id="skill-guide">选择「仅看用法」可读取技能说明。允许文字委派的项目每次发送仍需你核对问题。排除某项目后，该项目无法再使用这项技能。</p>
+        <div class="skill-grants-bar">
+          <h3>项目授权</h3>
+          <label class="search">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" id="skill-search" autocomplete="off" aria-label="搜索授权项目" placeholder="搜索项目名称或 ID">
+          </label>
+        </div>
+        <table id="skill-access" aria-labelledby="skill-current" aria-describedby="skill-guide">
+          <thead><tr><th scope="col">项目</th><th scope="col">项目状态</th><th scope="col">技能权限</th></tr></thead>
+          <tbody id="skill-rows"></tbody>
+        </table>
+        <p id="skill-empty" hidden></p>
+        </section>
+      </div>
+      <footer>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v1"/></svg>
+        <span>可用状态仅反映本机技能和桥接程序的检查结果，未验证账号登录状态。</span>
+      </footer>
+    </div>
+  </section>
+  <dialog id="skill-confirm" aria-labelledby="skill-prompt" aria-describedby="skill-consequence">
+    <h2 id="skill-prompt">确认更改技能权限</h2>
+    <dl>
+      <dt>项目</dt><dd id="skill-target"></dd>
+      <dt>技能</dt><dd id="skill-name"></dd>
+      <dt>权限</dt><dd id="skill-change"></dd>
+    </dl>
+    <p id="skill-consequence"></p>
+    <label id="skill-upgrade" hidden>
+      <input type="checkbox" id="skill-antigravity" autocomplete="off">
+      <span>同时为此项目的 Antigravity 增加两个技能工具，重连后可用。保留钩子与信任设置。</span>
+    </label>
+    <p id="skill-custom" hidden>将保留此项目的自定义配置。请自行核对 Antigravity 的工具列表。</p>
+    <div class="skill-actions">
+      <button id="skill-cancel" autofocus>取消</button>
+      <button id="skill-apply">确认更改</button>
+    </div>
+  </dialog>
+  <dialog id="release-confirm" aria-labelledby="release-prompt" aria-describedby="release-consequence">
+    <div id="release-body">
+      <h2 id="release-prompt"></h2>
+      <dl>
+        <dt>稳定版</dt><dd id="release-transition"></dd>
+        <dt>涉及变更的技能</dt><dd id="release-skills"></dd>
+        <dt id="release-project-label">已授权项目</dt><dd id="release-projects"></dd>
+      </dl>
+      <p id="release-permissions"></p>
+      <p id="release-consequence">两项技能与共用桥接程序将一同切换版本。项目记忆不会改变。两项技能的待确认委派和未领取答复都会失效，已发送的内容无法撤回。</p>
+      <h3 id="release-file-title">文件变更</h3>
+      <ul id="release-files" aria-labelledby="release-file-title"></ul>
+      <details id="release-diff">
+        <summary>查看内容差异</summary>
+        <p id="release-diff-notice" role="status"></p>
+        <div id="release-diff-files"></div>
+      </details>
+    </div>
+    <div class="skill-actions">
+      <button id="release-cancel" autofocus>取消</button>
+      <button id="release-apply">确认更新</button>
+    </div>
+  </dialog>
 </main>
+<template id="skill-card">
+  <button class="skill-card" aria-pressed="false">
+    <svg class="skill-symbol" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <rect width="48" height="48" rx="14" fill="currentColor" opacity=".12"/>
+      <g stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+        <path class="skill-chat" d="M16 28h-2c-2 0-3-1-3-3V14c0-2 1-3 3-3h15q3 0 3 3v2M16 31v-9q0-3 3-3h15q3 0 3 3v10q0 3-3 3h-9l-7 4v-4q-2 0-2-4ZM22 25h9m-9 4h6"/>
+        <path class="skill-spark" d="M22 12q1 12 12 13-11 1-12 13-1-12-12-13 11-1 12-13Zm11-3q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6Z"/>
+      </g>
+    </svg>
+    <span class="skill-title"><strong></strong><span class="skill-version"></span></span>
+    <span class="skill-count"></span>
+    <svg class="icon skill-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+  </button>
+</template>
 <template id="entry">
   <button class="card">
     <span class="top">

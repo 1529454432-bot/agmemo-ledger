@@ -5,8 +5,61 @@ import path from 'node:path'
 import {pair,profile,result,rootCause} from './batch-client.mjs'
 import {receipt,recentReports} from '../lib/turns.mjs'
 import {databaseFile} from '../lib/store.mjs'
+import {projectWriteback} from '../lib/setup.mjs'
+import {beginOutcome} from '../lib/outcomes.mjs'
+import {preflight,response,binding} from '../lib/preflight.mjs'
+
+function observations(a){
+  const trials=[
+    ['频率响应','低频扫频实测截止频率为二十赫兹。'],['采样偏移','逐点对齐时间戳后采样偏移减少两帧。'],
+    ['光束宽度','刀口法实测焦平面光束直径为三毫米。'],['回波延迟','水槽对照组的回波比基线滞后九微秒。'],
+    ['通带纹波','提高滤波器阶数后通带纹波降到百分之一。'],['谐振峰值','增加外接电容使主谐振峰向低频移动。'],
+    ['转轴扭矩','力臂缩短一半后实测扭矩减半。'],['扫描步长','网格间隔缩小后扫描漏点数降至零。'],
+    ['接触压力','更换密封垫使接触面压力恢复均匀。'],['温度漂移','恒温一小时后传感器零点漂移小于两格。'],
+    ['端口阻抗','开路校准后端口阻抗稳定在五十欧姆。'],['磁通密度','霍尔探头沿中轴线移动时磁通密度逐步降低。'],
+    ['脉冲能量','缩小驱动占空比后单次脉冲能量下降三成。'],['反射系数','加入匹配层后接口反射系数降低一半。'],
+    ['光栅间距','显微图像显示相邻刻线间隔为六微米。'],['极化角度','检偏器转过直角时透射光强达到最小值。'],
+    ['稳态电流','负载恒定时稳态电流保持在两安培。']]
+  return trials.map(([title,summary],i)=>{
+    const ref='trial-'+i+'.md'
+    fs.writeFileSync(path.join(a.root,ref),summary)
+    return {...result,ref,title,summary}
+  })
+}
 
 for(const actor of ['codex','antigravity']){
+  test(actor+' saves 7 of 8 research proposals with one pending scope, then continues past 16 receipts',t=>{
+    const {a,b,run,start,call,save,stop}=pair(t,actor)
+    run('cli',['category','research','--apply','-p',a.id])
+    const findings=observations(a)
+    start('请执行对照实验并复算各组误差。')
+    for(const candidates of [[profile,...findings.slice(0,7)],findings.slice(7,15),findings.slice(15)]){
+      const {items}=call({candidates})
+      assert.deepEqual(items.map(i=>i.status),candidates.map(c=>c===profile?'scope':'ready'))
+      for(const [i,c] of candidates.entries())if(c!==profile)save(c,items[i].candidate)
+    }
+    const duplicate=call({candidates:[findings[0]]}).items[0]
+    assert.equal(duplicate.status,'exists')
+    assert.equal(duplicate.candidate,undefined)
+    const conflict=call({candidates:[{...findings[0],summary:'扩大频段后复测截止频率为三十赫兹。'}]}).items[0]
+    assert.equal(conflict.code,'NEEDS_MERGE')
+    assert.equal(conflict.candidate,undefined)
+    stop()
+    const info=receipt(a)
+    assert.equal(info.currentTurn.saves,17)
+    assert.equal(info.currentTurn.unreported,0)
+    const saved=info.outcome.items.filter(i=>i.status==='saved')
+    assert.equal(new Set(saved.map(x=>x.version)).size,17)
+    assert.equal(info.outcome.items.at(-2).status,'exists')
+    assert.equal(info.outcome.items.at(-1).reason,'conflict')
+    const notes=p=>fs.readFileSync(path.join(p.root,'memory/progress.md'),'utf8')
+    for(const c of findings){
+      assert.equal(notes(a).split(c.summary).length,2)
+      assert.ok(!notes(b).includes(c.summary))
+    }
+    start('请继续核对实验。')
+    assert.equal(recentReports(a).find(x=>x.closed).items.length,20)
+  })
   test(actor+' inspects three candidates without writing, holds one preference and saves both independent findings',t=>{
     const {a,b,start,send,call,save,stop}=pair(t,actor)
     const input={candidates:[profile,result,rootCause]}
@@ -47,6 +100,68 @@ for(const actor of ['codex','antigravity']){
     }
   })
 }
+test('a configured limit covers reservations and saves across batches, then resets on the next turn',t=>{
+  const {a,start,call,save,stop}=pair(t,'codex')
+  const [one,two,three]=observations(a),cfg={maxEntries:2}
+  projectWriteback(a,cfg,projectWriteback(a,cfg).confirm)
+  start()
+  const first=call({candidates:[one]}).items[0]
+  const second=call({candidates:[two,three]}).items
+  assert.equal(second[0].status,'ready')
+  assert.equal(second[1].code,'TURN_LIMIT')
+  save(one,first.candidate)
+  save(two,second[0].candidate)
+  assert.equal(call({candidates:[rootCause]}).items[0].code,'TURN_LIMIT')
+  stop()
+  start('请复查表格。')
+  assert.equal(call({candidates:[rootCause]}).items[0].status,'ready')
+})
+test('a later batch still checks privacy, evidence and the original correction allowance',t=>{
+  const {start,call,before,save}=pair(t,'antigravity')
+  start()
+  save(rootCause,call({candidates:[rootCause]}).items[0].candidate)
+  const issue=call({candidates:[{...result,ref:'absent.md'}]}).items[0]
+  assert.equal(issue.code,'INVALID_REFERENCE')
+  const last=call({candidates:[{...result,ref:'absent2.md'}],revise:issue.candidate}).items[0]
+  assert.equal(last.status,'review')
+  assert.match(JSON.stringify(before({candidates:[result]})),/AM_TURN_RESTRICTED/)
+  start('请核对记录。')
+  call({candidates:[profile]})
+  const denied=JSON.stringify(before({candidates:[{...result,summary:'password=FAKE_PRIVATE_SNIPPET'}]}))
+  assert.match(denied,/AM_SENSITIVE_RECORD/)
+  assert.doesNotMatch(denied,/FAKE_PRIVATE_SNIPPET/)
+  assert.match(JSON.stringify(before({candidates:[result]})),/AM_TURN_RESTRICTED/)
+})
+
+test('a repeated pending item gets no fresh token and cannot veto an independent finding in another batch',t=>{
+  const {start,call,save}=pair(t,'codex')
+  start()
+  const first=call({candidates:[result,profile]})
+  const second=call({candidates:[result,{...profile,target:'decisions'},rootCause]})
+  assert.deepEqual(second.items.map(i=>i.status),['exists','blocked','ready'])
+  assert.ok(!second.items[0].candidate&&!second.items[1].candidate)
+  save(rootCause,second.items[2].candidate)
+  save(result,first.items[0].candidate)
+})
+
+test('later preflights do not renew earlier tokens or hold expired reservations',t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const {a}=pair(t,'codex'),p={...a,writeback:{maxEntries:1}},s={sig:'synthetic',round:1}
+  beginOutcome(p,s,{},'codex')
+  const inspect=(item,id)=>{
+    const input={candidates:[item]}
+    assert.equal(preflight(p,s,input,id),null)
+    const check=response(p,s,input,Date.now()).items[0]
+    s.inspect=null
+    assert.equal(check.status,'ready')
+    return {...item,candidate:check.candidate}
+  }
+  const first=inspect(result,'first')
+  t.mock.timers.tick(31*60000)
+  const second=inspect(rootCause,'second')
+  assert.equal(binding(p,s,first),null)
+  assert.equal(binding(p,s,second).binding,second.candidate)
+})
 test('a missing reference can be repaired once with a new preflight, no stale approval survives',t=>{
   const {start,call,save,a,before}=pair(t,'codex')
   start()
@@ -183,7 +298,8 @@ test('the stdio client gets bilingual safe diagnostics even if no hook delivered
   const {send}=pair(t,'codex')
   const stale=send({candidates:[result]})
   assert.equal(stale.isError,true)
-  assert.match(stale.content[0].text,/AM_CANDIDATE_STALE/)
+  assert.match(stale.content[0].text,/AM_HOOK_NOT_OBSERVED/)
+  assert.ok(stale.content[0].text.includes(stale.structuredContent.diagnosticsLink))
   assert.equal(stale.structuredContent.retry,false)
   assert.ok(stale.structuredContent.reasonEn&&stale.structuredContent.location)
   const invalid=send({candidates:[{...profile,unknown:'PRIVATE_VALUE'}]})

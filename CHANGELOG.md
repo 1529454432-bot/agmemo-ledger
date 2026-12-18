@@ -1,6 +1,39 @@
 # Changelog
 
-## 0.12.0 · Local preview
+## 0.13.0
+
+- Recognize explicit, scoped preference choices in supported client events. Offer repeated requests for review without enabling them. Include up to two authorized shared preferences in a new session.
+- Validate local assessment reasons separately from shared text. A reason explaining why a result applies to one task can now produce a local decision. Show specific feedback for invalid assessments.
+- Search and filter the skill library. Compare local guide updates and restore previous text while preserving current project exclusions. Adding a guide and changing its audience remain separate decisions.
+- Test an in-place upgrade from v0.12.0 on both CI platforms alongside clean installs. Check custom client settings, retained notes and project boundaries.
+
+- Assess confirmed notes in their original turn and select specific existing notes for assessment. Show per-project wait reasons and separate budgets. Support a confirmed, one-batch Codex run from the full hub.
+- Link source changes to the exact proposed skill release. Allow opt-in updates for simple prose and explicit renewal of existing grants on a reviewed switch. Add Gemini worker status and individually approved warm-up and shutdown.
+- Route eligible skill procedures to skill maintenance, preserving independent assessment of reusable conclusions.
+- Score each eligible summary for cross-task and same-category reuse through the source project's existing client. High scores that pass local checks can automatically share a summary with all projects or a matching category. Future projects inherit matching access. Operators can exclude projects, pause sharing or choose recipients individually.
+- Preview category changes and historical migration in the authenticated hub, including new recipients. Apply them together or save categories separately. Undo an unchanged migration. Add game development, hardware, career and product categories.
+- Pair the current browser for limited review, keep the queue in place after each decision and undo the last eligible action. Keep full management and external skill approvals separate. Add hover and keyboard hints to the project sidebar.
+
+- Set skill defaults for existing and future projects, exclude individual registrations, and review suggested scopes for new text guides from direct hub links.
+- Run project skills from verified, versioned local snapshots. Review development changes in the hub, roll back shared bridge releases and select an independent Python environment at registration.
+
+- Isolate sensitive evidence per candidate across project types and show mixed outcomes in the local hub. Allow validated line references with whole-file fingerprints, bounded previews and conservative context checks.
+
+- Manage two optional local skills in the hub. Separate per-project guide and delegation grants, require a one-time local review before external text delivery, and invalidate old requests on revocation. Keep project notes and search indexes separate.
+
+- Mask local paths in otherwise eligible Codex and Antigravity requests across all project categories. Show redaction on receipts, preserve explicit blocking and recheck evidence and privacy on each proposed item.
+
+- Show independent MCP error receipts even when project hooks have never run. Link failed writes to the local diagnostics view and keep actionable drafts in the review queue.
+- Check Codex hook configuration, loaded hooks, enablement, trust and recent callbacks separately. Keep approval decisions with the user.
+
+- Review eligible drafts directly in the memory center. Inspect the evidence, compare existing notes, or correct a missing reference. Separate incomplete historical receipts from actionable drafts.
+- Open a project review from a local chat link without exposing the manager credential. Try a simulated review with `node cli.mjs manage review -p demo --demo` in a cache-enabled sample project.
+
+- Remove the default per-turn save cap. Keep existing numeric overrides. Set a positive project limit in Writeback diagnostics or restore unlimited saves with `maxEntries: 0`.
+- Preflight new independent findings in multiple batches of up to eight per turn in Codex and Antigravity. Count active reservations and confirmed saves across batches. Keep individual receipts beyond the first 16 findings.
+- Keep per-item privacy, evidence, duplicate, conflict and confirmation checks. A later batch cannot renew an old token or reset the correction allowance. See the [writeback guide](docs/writeback.md).
+
+## 0.12.0
 
 - Preflight independent findings in Codex and Antigravity. Receive bilingual reasons, field names and next steps without returning rejected text. Review and confirm each eligible item separately.
 - Allow bounded corrections before submission. Bind them to the original item, session, client, project and current settings. Keep permission denials final.
