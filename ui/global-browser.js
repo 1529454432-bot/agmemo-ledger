@@ -4,10 +4,13 @@ async function reviewCall(op,token,input={}){
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input)})
   const result=await res.json()
   if(res.ok)return result
-  throw Error(result.remaining?'配对码不正确，还可以核对 '+result.remaining+' 次。':
+  const error=Error(result.remaining?'配对码不正确，还可以核对 '+result.remaining+' 次。':
     res.status===429?'刚刚打开过入口，请稍候再试。':
     res.status===409?'该条目或审核范围已经变化，请刷新列表再核对。':
-    [403,404,410].includes(res.status)?'入口或本次配对已失效，请重新获取入口。':'操作未完成，请重新打开。')
+    res.status===410?'入口已失效，或来源与处理状态已变化。请重新获取入口。':
+    [403,404].includes(res.status)?'入口或本次配对已失效，请重新获取入口。':'操作未完成，请重新打开。')
+  error.status=res.status
+  throw error
 }
 async function pairedPage({key,message}){
   const $=s=>document.querySelector(s),display=$('#display')
@@ -58,6 +61,11 @@ function browserQueue({key,message,retry,openReview,migration}){
     $('main').setAttribute('aria-busy','true')
     $('main').inert=true
     try{await task()}catch(e){
+      if(!migration&&[403,404,410].includes(e.status)){
+        content.replaceChildren()
+        choices.hidden=$('#preference').hidden=queue.hidden=pairing.hidden=footer.hidden=true
+        help.textContent='此页已停止显示旧结果。请从共享记忆中心核对最新状态。'
+      }
       tell(e instanceof TypeError?'连接失败，请确认本机服务仍在运行。操作结果未知时请先刷新。':e.message,true)
     }finally{
       $('main').inert=false
@@ -108,10 +116,11 @@ function browserQueue({key,message,retry,openReview,migration}){
     undo.hidden=!data.undo
     $('nav').hidden=true
     if(diagnostics){
-      $('#progress').textContent='安全检查 · 共 '+data.issues.reduce((n,i)=>n+i.count,0)+' 项拦截'
+      $('#progress').textContent=data.focused?'来自这次对话 · 未共享':'安全检查 · 共 '+data.issues.reduce((n,i)=>n+i.count,0)+' 项拦截'
       for(const issue of data.issues){
         const card=node('article','')
-        card.append(node('h2',issue.code+' · '+issue.count+' 项'),node('p',issue.reason))
+        if(data.focused)card.setAttribute('aria-current','true')
+        card.append(node('h2',data.focused?issue.code:issue.code+' · '+issue.count+' 项'),node('p',issue.reason))
         content.append(card)
       }
       return
@@ -188,8 +197,8 @@ function browserQueue({key,message,retry,openReview,migration}){
     challenge=''
     data=result.data
     if(migration)return showPlan(data)
-    help.textContent='当前页仅用于本次审核列表。项目分类与历史迁移需要单独的审核入口。'
-    tell('当前浏览器已配对。你可以在此逐条核对。')
+    help.textContent=data.focused?'此页只显示拦截原因。可在完整管理页查看来源位置。':'当前页仅用于本次审核列表。项目分类与历史迁移需要单独的审核入口。'
+    tell(data.view==='diagnosis'?'本次检查未共享相关内容，无需重复提交。':'当前浏览器已配对。你可以在此逐条核对。')
     render()
   }
   here.hidden=$('#preference').hidden=false
@@ -198,7 +207,7 @@ function browserQueue({key,message,retry,openReview,migration}){
   primary.className='primary'
   retry.textContent='在默认浏览器打开'
   if(migration)here.textContent='在当前页确认分类与迁移'
-  tell(migration?'可在当前页预览项目类别和历史授权变化。该操作需单独核对本机配对码，打开页面不会修改任何内容。':'当前页可逐条审核或取消收录。首次使用需从系统浏览器核对本机配对码，配对最长有效 30 分钟。')
+  tell(migration?'可在当前页预览项目类别和历史授权变化。该操作需单独核对本机配对码，打开页面不会修改任何内容。':'当前页可查看拦截原因、逐条审核或取消收录。首次使用需从系统浏览器核对本机配对码，配对最长有效 30 分钟。')
   retry.onclick=()=>run(async()=>{
     savePreference('system')
     await openReview()
@@ -243,6 +252,6 @@ function browserQueue({key,message,retry,openReview,migration}){
     data=(await reviewCall('read',session)).data
     index=data.items?.findIndex(x=>x.id===id)??0
     render()
-    tell('已刷新本次审核列表。')
+    tell(data.view==='diagnosis'?'已刷新拦截原因。':'已刷新本次审核列表。')
   })
 }

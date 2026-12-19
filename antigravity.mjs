@@ -5,12 +5,12 @@ import {context,render,search} from './lib/search.mjs'
 import {status} from './lib/store.mjs'
 import {stdinText} from './lib/service.mjs'
 import {update,bump} from './lib/turns.mjs'
-import {beginRecent,endRecent,finishDrafts,recall} from './lib/recent.mjs'
+import {beginRecent,endRecent,finishDrafts,recall,pauseDirections} from './lib/recent.mjs'
 import {invitation,endActivity,assessmentReminder,assessmentIntent} from './lib/session.mjs'
 import {releaseReminder} from './lib/skills.mjs'
 import {preferenceGuide} from './lib/preference-choice.mjs'
-import {instruction,policy,writer,serverName,classification,userText,infer} from './lib/policy.mjs'
-import {deny} from './lib/rejections.mjs'
+import {instruction,policy,writer,serverName,classification,userText,infer,inputBlockGuide} from './lib/policy.mjs'
+import {deny,inputReasonText} from './lib/rejections.mjs'
 import {checkEvent} from './lib/writeback.mjs'
 import {beginOutcome,observeTool,closeReview,deferredGuide,completionGuide,taskContext,cacheResult} from './lib/outcomes.mjs'
 
@@ -39,7 +39,10 @@ function checkTool(input,edit,info,sig,pre,p,plan){
   const args=fields(input.toolCall)
   const code=edit((s,discard)=>{
     if(pre&&!args)return 'BAD_ARGUMENTS'
-    if(pre&&info.code&&!['QUESTION','NO_TASK'].includes(info.code)&&s.sig!==sig)return info.code
+    if(pre&&info.code&&!['QUESTION','NO_TASK'].includes(info.code)&&s.sig!==sig){
+      discard()
+      return {code:info.code,inputReason:info.inputReason}
+    }
     const id=input.toolCall.id??input.toolCall.toolCallId??'single'
     return checkEvent(p,s,{sig,args,pre,id,input,plan,client:'antigravity',discard})??false
   })
@@ -75,8 +78,10 @@ async function handle(input,p){
   const info=plan?{...raw,code:'READ_ONLY',readOnly:true,durable:false,explicit:false,follow:false,deferred:false,researchResult:false}:raw
   const {query}=info
   // Search length is bounded independently. A tool must match the full turn.
-  const sig=query||info.follow||info.pathRedacted?hash(sid+'\0'+userText(input.lastUserInput)).slice(0,24):
-    hash(sid+'\0blocked\0'+info.code).slice(0,24)
+  // Distinguish sensitive causes using only the approved label.
+  const detail=info.code==='SENSITIVE_INPUT'&&inputReasonText(info.inputReason)?'\0'+info.inputReason:''
+  const sig=info.code!=='SENSITIVE_INPUT'&&(query||info.follow||info.pathRedacted||info.privacy)?hash(sid+'\0'+userText(input.lastUserInput)).slice(0,24):
+    hash(sid+'\0blocked\0'+info.code+detail).slice(0,24)
   if(signal){
     if(!plan&&!input.error)edit(s=>{if(s.sig===sig)observeTool(s,input.toolCall.name,fields(input.toolCall),input.result)})
     return {}
@@ -95,7 +100,7 @@ async function handle(input,p){
     })
     if(state===false||(!state&&input.invocationNum>0))return {}
     const intent=state?await infer(info,p):info
-    if(state&&info.candidate){
+    if(state&&!plan&&info.candidate){
       const current=edit(s=>{
         if(s.round!==state.round||s.sig!==sig||s.ended||s.readOnly)return false
         s.choiceIssue=intent.choiceIssue??null
@@ -107,6 +112,7 @@ async function handle(input,p){
     }
     const injectSteps=[]
     if(state){
+      try{pauseDirections(p,input.lastUserInput,info)}catch{}
       const body=render(context(p),2200,{contextOnly:true})
       if(state.goals!==hash(body)){
         injectSteps.push(evidence(p,'START',body))
@@ -133,12 +139,18 @@ async function handle(input,p){
       const notice=beginRecent(p,'antigravity',sid,sig+':'+state.round,state.task?input.lastUserInput:null,Date.now(),state.task)
       if(notice)injectSteps.push(message(notice))
     }catch{}
-    if(state?.deferred)injectSteps.push(message(deferredGuide))
-    const hint=plan||intent.readOnly?'':(await import('./lib/skills.mjs')).skillHint(p,input.lastUserInput,'antigravity')
+    const blocked=state&&inputBlockGuide(info.code,info.inputReason)
+    if(blocked){
+      injectSteps.push(message(blocked))
+      return {injectSteps}
+    }
+    if(state&&!plan&&!info.privacy&&(state.deferred||info.potential&&['QUESTION','NO_TASK'].includes(info.code)))
+      injectSteps.push(message(deferredGuide))
+    const hint=plan||intent.readOnly?'':intent.privacy?'本轮仅可核对并保存本项目结论，不缓存原文，不共享或向外部服务发送材料。不得委派。':(await import('./lib/skills.mjs')).skillHint(p,input.lastUserInput,'antigravity')
     if(hint)injectSteps.push(message(hint))
     if(intent.durable||intent.researchResult)injectSteps.push(message(instruction(p)+(preferenceGuide(intent.preferences)||classification(input.lastUserInput,intent))+'报告具体原因和处理入口，仅继续获准的独立项。'))
     const request=state&&!plan?assessmentIntent(input.lastUserInput,intent):''
-    const offer=state&&(request||!intent.readOnly&&!intent.choiceIssue)?invitation(p,'antigravity',sig,edit,request):''
+    const offer=state&&!intent.privacy&&(request||!intent.readOnly&&!intent.choiceIssue)?invitation(p,'antigravity',sig,edit,request):''
     if(offer)injectSteps.push(message(offer))
     return injectSteps.length?{injectSteps}:{}
   }

@@ -17,8 +17,12 @@ const organizer=(()=>{
   const row=(...kids)=>div('org-flex',...kids)
   const gap=()=>el('span','spacer')
   const matches=(...values)=>values.join(' ').toLowerCase().includes(search.value.trim().toLowerCase())
-  let page='pending'
+  let page='pending',historyFilter='review'
   function open(tab){
+    if(tab==='history'&&page!=='history'&&data.organize.aging?.length){
+      const aging=data.organize.aging
+      historyFilter=aging.some(x=>x.action==='review')?'review':aging.some(x=>x.action==='archive')?'archive':'all'
+    }
     page=tab
     search.value=''
     render()
@@ -80,7 +84,13 @@ const organizer=(()=>{
     if(r.expires)card.append(sub(stamp(r.expires)+' 到期'))
     return card
   }
-  function draftCard(item){
+  function priorityDetails({score,factors},reason){
+    const details=el('details','org-score',el('summary','','复核优先级 '+score+' / 100 · 查看依据'))
+    if(reason)details.append(muted(reason))
+    for(const {reason,points} of factors??[])details.append(line(reason,points>0?'+'+points:String(points)))
+    return details
+  }
+  function draftCard(item,ratings){
     const id=item.id
     const aim={merge:'预览合并',supersede:'预览替代',link:'预览关系',conflict:'标记冲突',promote:'补充依据'}
     const accept=()=>item.type==='promote'?nominate(item):run('accept',{id})
@@ -90,13 +100,21 @@ const organizer=(()=>{
       muted(item.reason||'本条建议仅保存话题编号。临时话题到期或删除后，候选自动失效。'),
       div('org-pair',...item.evidence.map(evidence)),
       row(button('忽略',()=>run('reject',{id}),'org-text'),gap(),button(aim[item.type],accept,'outline','chevron')))
+    if(item.priority){
+      const {source,reason}=item.priority
+      const title=item.evidence.find(x=>x.id===source)?.title
+      content.querySelector('.org-pair').before(priorityDetails(ratings.get(source)??item.priority,reason+(title?'本项取自「'+title+'」。':'')))
+    }
     return content
   }
   function pending(s){
     const list=s.drafts.filter(x=>matches(names[x.type],x.title,x.reason,...x.evidence.flatMap(r=>[r.title,r.text])))
     const local=button('本机扫描',()=>run('suggest'),'outline','search')
     const left=div('org-list',row(el('h2','',list.length?'待审核建议 · '+list.length:'待审核建议'),gap(),local))
-    if(list.length)left.append(...list.map(draftCard))
+    if(list.length){
+      const ratings=new Map(s.aging.map(r=>[r.id,r]))
+      left.append(...list.map(item=>draftCard(item,ratings)))
+    }
     else if(search.value)left.append(empty('没有匹配的建议','换一个标题或关键词试试。'))
     else left.append(div('org-welcome',icon('organize'),el('h3','','目前没有待审核建议'),
       muted('本机扫描可以发现疑似重复和冲突。加入队列后，也可以让当前项目的客户端分批整理。'),
@@ -104,36 +122,63 @@ const organizer=(()=>{
     left.append(muted('所有建议都需要先预览再确认。未审核的内容不会进入长期笔记。'))
     return div('org-columns',left,overview(s))
   }
+  const adviceNames={review:'需复核',archive:'建议归档',keep:'建议保留'}
   function history(s){
-    search.placeholder='搜索待复核的标题或原因'
+    search.placeholder='搜索标题、复核原因或建议'
     const {items,total,checked,reasons,staleDays}=s.history
+    const issues=new Map(items.map(x=>[x.id,x]))
+    const nodes=new Map(s.graph.nodes.map(x=>[x.id,x]))
+    const notes=new Map(data.notes.map(x=>[x.id,x]))
     const scan=button('本机核对来源',()=>run('inspect'),'outline','search')
     scan.disabled=!total
-    const left=div('org-list',row(el('h2','','待复核 · '+items.length),gap(),scan))
+    const left=div('org-list',row(el('h2','','长期笔记复核'),gap(),scan))
     const scope='已检查 '+checked+' / '+total+' 条。旧笔记以首次检查为基准。进展和问题超过 '+staleDays+' 天会提示复核。'
-    left.append(muted(scope))
+    const filters=div('org-aging-filters')
+    filters.setAttribute('role','group')
+    filters.setAttribute('aria-label','按复核建议筛选')
+    for(const [key,label] of [['review','待复核'],['archive','建议归档'],['all','全部']]){
+      const count=s.aging.filter(x=>key==='all'||x.action===key).length
+      const b=button(label+' '+count,()=>{
+        historyFilter=key
+        open('history')
+        $('.org-aging-filters [aria-pressed=true]').focus({preventScroll:true})
+      })
+      b.setAttribute('aria-pressed',String(historyFilter===key))
+      filters.append(b)
+    }
+    left.append(filters,muted(scope+' 按优先级从高到低排列，评分不会自动归档或删除。'))
     let count=0
-    for(const item of items){
-      const labels=item.concerns.map(k=>reasons[k])
-      if(!matches(item.title,kinds[item.kind],...labels))continue
-      const current=data.notes.find(x=>x.id===item.noteId)
-      const card=div('org-box draft sensitive',row(...labels.map(text=>tag(text,'conflict'))),
-        el('h3','',item.title),sub([kinds[item.kind],item.date,'检查于 '+stamp(item.checked)].join(' · ')))
+    for(const rating of s.aging){
+      if(historyFilter!=='all'&&rating.action!==historyFilter)continue
+      const item=nodes.get(rating.id),issue=issues.get(rating.id)
+      const labels=(issue?.concerns??[]).map(k=>reasons[k])
+      const advice=adviceNames[rating.action]
+      if(!matches(item.title,kinds[item.kind],advice,rating.advice,...labels,...rating.factors.map(x=>x.reason)))continue
+      const current=notes.get(item.noteId)
+      const card=div('org-box draft sensitive',row(tag(advice),...labels.map(text=>tag(text,'conflict'))),
+        el('h3','',item.title),sub([kinds[item.kind],item.date,rating.checked?'检查于 '+stamp(rating.checked):'尚未核对'].join(' · ')),
+        el('p','org-advice',rating.advice),priorityDetails(rating))
       if(current)card.append(el('details','org-inspect',el('summary','','核对笔记和引用'),el('p','',current.body)))
-      const actions=row(sub(item.file+'#L'+item.line),gap())
-      if(item.canAcknowledge)actions.append(button('已核对，更新基准',()=>run('acknowledge',{id:item.id}),'outline'))
-      if(item.concerns.some(c=>['conflict','superseded'].includes(c)))actions.append(button('查看关系',()=>open('graph'),'org-text'))
+      const replacement=notes.get(nodes.get(rating.replacement)?.noteId)
+      if(replacement)card.append(el('details','org-inspect',el('summary','','与新版「'+replacement.title+'」对照'),el('p','',replacement.body)))
+      const actions=row(sub(current?current.file+'#L'+current.line:''),gap())
+      if(issue?.canAcknowledge)actions.append(button('已核对，更新基准',()=>run('acknowledge',{id:item.id}),'outline'))
+      actions.append(button('查看关系',()=>{focusNote=item.id;open('graph')},'org-text'))
       card.append(actions)
       left.append(card)
       count++
     }
-    if(!count)left.append(div('org-welcome',icon('search'),el('h3','',search.value?'没有匹配的记录':'当前没有复核提示'),
+    if(!count)left.append(div('org-welcome',icon('search'),el('h3','',search.value?'没有匹配的记录':historyFilter==='archive'?'暂无归档建议':'当前没有复核提示'),
       muted('每次手动核对最多 48 条，优先检查最久未查看的笔记。文件变动只会提示复核。')))
     const help=div('org-box',el('h2','','复核方式'),
       muted(s.settings.mode==='manual'?'当前仅手动检查。':'整理时按 '+s.settings.intervalHours+' 小时间隔检查，每次最多 12 条。'),
       muted('来源缺失或不可读时，请先检查引用。修改基准前请核对新版依据仍能支持原结论。'),
       muted('本机比对不调用模型，不修改笔记。已标记的冲突和替代关系可在知识图谱中查看。'))
-    return div('org-columns',left,div('org-rail',help))
+    const guide=div('org-box org-control',el('h2','','如何看分数'),
+      muted('复核分越高，越值得先看。每隔 7 天增加 1 分，最多 25 分。所有分项相加后限于 0 至 100 分。'),
+      muted('已有依赖或交接引用的内容、决策与故障经验优先保留。出现争议时优先核对。系统不统计搜索次数。'),
+      muted('归档建议仅限至少 50 分、已有更新记录替代的普通进展。双方须在 24 小时内核对过来源，且没有冲突或待审变更。'))
+    return div('org-columns',left,div('org-rail',guide,help))
   }
   function version(v){
     attempt(async()=>{
@@ -240,7 +285,10 @@ const organizer=(()=>{
     for(const [k,label] of Object.entries(panels)){
       const tab=button(label,()=>open(k))
       tab.setAttribute('aria-current',String(k===page))
-      if(k==='history'&&s.history?.items.length)tab.append(el('span','org-count',String(s.history.items.length)))
+      if(k==='history'&&s.aging){
+        const count=s.aging.filter(x=>x.action!=='keep').length
+        if(count)tab.append(el('span','org-count',String(count)))
+      }
       if(k==='pending'&&s.drafts?.length)tab.append(el('span','org-count',String(s.drafts.length)))
       strip.append(tab)
     }

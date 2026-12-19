@@ -10,6 +10,8 @@ Use invented data in temporary projects. Include the smallest example that fails
 
 A fresh checkout needs Node.js 24 or later with built-in SQLite and FTS5. No package installation is required for the core.
 
+Check first use in a disposable copy with no registry. Exercise both guided choices and a cancelled preview. For changes to automatic assessment, pair a verified observation with a counterexample that must stay local. Include tests for changed evidence and limited invitations.
+
 ~~~sh
 node scripts/demo.mjs --en
 node --test tests/*.test.mjs

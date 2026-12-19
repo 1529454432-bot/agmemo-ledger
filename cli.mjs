@@ -9,6 +9,9 @@ import {cacheAction} from './lib/recent.mjs'
 import {check,save,start,startText,stdinText} from './lib/service.mjs'
 
 const help='AgentMemory · Node.js 24+ · 本地项目记忆\n'+
+  '  node browse.mjs  粘贴项目目录，预览后选择基础接入或现有客户端自动整理\n'+
+  '  node cli.mjs onboard --starter [--root ABSOLUTE_FOLDER] [--apply [--confirm DIGEST]]\n'+
+  '  --starter 仅新项目在未指定安装默认时启用现有客户端整理及共享评估，可能消耗额度，高分摘要可按设置跨项目使用。\n'+
   '  node cli.mjs init --project ID --root ABSOLUTE_FOLDER\n'+
   '  node cli.mjs skills register --root BRIDGE_FOLDER [--runtime PYTHON_FOLDER] [--confirm DIGEST]\n'+
   '  node cli.mjs discover install [--auto] [--root CODEX_HOME] [--apply]\n'+
@@ -42,13 +45,14 @@ const show=value=>console.log(typeof value==='string'?value:JSON.stringify(value
 async function main() {
   const {values:v,positionals}=parseArgs({allowPositionals:true,strict:true,options:{
     project:{type:'string',short:'p'},confirm:{type:'string'},from:{type:'string'},to:{type:'string'},kind:{type:'string'},confidence:{type:'string'},
-    root:{type:'string'},runtime:{type:'string'},apply:{type:'boolean'},auto:{type:'boolean'},demo:{type:'boolean'},all:{type:'boolean'},
+    root:{type:'string'},runtime:{type:'string'},apply:{type:'boolean'},starter:{type:'boolean'},auto:{type:'boolean'},demo:{type:'boolean'},all:{type:'boolean'},
     'short-days':{type:'string',multiple:true},'stage-days':{type:'string',multiple:true},
     'short-limit':{type:'string',multiple:true},'stage-limit':{type:'string',multiple:true},
     limit:{type:'string'},mode:{type:'string'},archive:{type:'boolean'},json:{type:'boolean'},help:{type:'boolean',short:'h'}
   }})
   const [action,...words]=positionals
   if(!action||action==='help'||v.help)return show(help)
+  if(v.starter)requireThat(action==='onboard'&&!words.length,'--starter 只能用于 onboard')
   requireThat(!v.runtime||action==='skills','运行环境选项只用于登记技能')
   if(action==='skills'){
     requireThat(words.length===1&&words[0]==='register'&&Object.keys(v).every(k=>['root','runtime','confirm'].includes(k)),'请使用 skills register --root 指定受信任的本机桥接目录')
@@ -94,14 +98,22 @@ async function main() {
     return session.closed
   }
   if(action==='onboard'&&!words.length){
+    requireThat(Object.keys(v).every(k=>['apply','root','project','starter','confirm','json'].includes(k)),
+      '请检查接入选项。用 node browse.mjs 交互接入。')
     const result=onboard(v)
+    delete result.basicConfirm // The alternative belongs to the interactive menu.
+    if(result.guide)result.guide=result.guide.steps.join('')+(result.guide.organizer??'')
     if(result.applied){
       const {hookHealth}=await import('./lib/hook-health.mjs')
       result.health=await hookHealth(selectProject(projects(),result.project))
     }
     return show(result)
   }
-  if(action==='init')return show(initialize(v.project,v.root))
+  if(action==='init'){
+    const result=initialize(v.project,v.root)
+    if(!result.organizer)result.next='登记和笔记初始化完成。接入或检查 Codex 请运行 node browse.mjs，选择该项目后输入 /repair。'
+    return show(result)
+  }
   if(action==='cache'&&words[0]==='defaults'){
     requireThat(words.length===2&&Object.keys(v).every(k=>k==='confirm'),'请单独设置新项目缓存方式')
     return show(cacheDefaults(words[1],v.confirm))
@@ -110,12 +122,21 @@ async function main() {
     requireThat(words.length===2&&Object.keys(v).every(k=>k==='confirm'),'请单独设置新项目整理方式')
     return show(organizerDefaults(words[1],v.confirm))
   }
-  const list=projects()
+  const list=projects(home,{allowEmpty:action==='list'||action==='doctor'})
   if(action==='list')return show(list.map(({id,label})=>({id,label})))
   if(action==='doctor') {
+    if(!list.length)return show({status:'empty',projects:0,next:'还没有登记项目。运行 node browse.mjs，粘贴项目文件夹的绝对路径。'})
+    const {hookHealth}=await import('./lib/hook-health.mjs')
     const output=[]
     for (const p of list) {
-      try {output.push(await check(p))} catch(e){output.push({project:p.id,error:errorText(e)});process.exitCode=1}
+      try {
+        // Checking all indexes must not launch a client for every project.
+        const codex=await hookHealth(p,()=>null)
+        const next=codex.state==='missing'?'如需接入 Codex，运行 node browse.mjs，选择项目并输入 /repair。':
+          codex.state==='changed'?'运行 node browse.mjs，选择项目并输入 /repair 核对受管模板。保留自定义配置。':
+          codex.state==='unknown'?'本机仅检查配置。用 node cli.mjs writeback health -p '+p.id+' 核对加载和信任。':codex.message
+        output.push({...await check(p),codex,next})
+      }catch(e){output.push({project:p.id,error:errorText(e)});process.exitCode=1}
     }
     return show(output)
   }

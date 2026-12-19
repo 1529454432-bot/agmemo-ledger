@@ -107,8 +107,11 @@ async function load(){
     if(data.writeback?.mcpFailures)$('#health').textContent=data.writeback.mcpFailures+' 次工具异常'
     else if(data.writeback?.hookFailures)$('#health').textContent=data.writeback.hookFailures+' 次轮次检查拦截'
     else if(!data.events.unavailable&&!data.events.sessions&&data.writeback?.capabilities.codex==='signals')$('#health').textContent='待验证项目回调'
-    if(data.writeback?.pending)$('#health').textContent=data.writeback.pending+' 项待复核'
+    const drafts=data.writeback?.inbox?.drafts??data.writeback?.pending
+    if(drafts)$('#health').textContent=drafts+' 份原稿待核对'
     else if(data.writeback?.preferences?.length)$('#health').textContent=data.writeback.preferences.length+' 项偏好待决定'
+    else if(data.writeback?.inbox?.clues&&!data.writeback.hookFailures&&!data.writeback.mcpFailures&&!data.events.unavailable)
+      $('#health').textContent=data.writeback.inbox.clues+' 条线索，可选查看'
     $('#compact').disabled=!data.cache.short
     $('#clear').disabled=!data.recent.length&&!data.cache.drafts
     render()
@@ -372,6 +375,7 @@ async function attempt(fn){
 function review(request,back){
   attempt(async()=>{
     const plan=await api(request)
+    if(request.op==='writeback'&&document.body.classList.contains('masked'))return
     const cleanup=plan.expiring?.short>0||plan.expiring?.stage>0||plan.expiring?.drafts>0
     const danger=cleanup||['delete','clear','forget','purgeHistory'].includes(request.op)||request.mode==='strict'
     const ok=button(cleanup?'应用并清理':danger?'确认删除':'确认应用',()=>attempt(async()=>{
@@ -460,7 +464,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('pageshow',event=>{if(event.persisted&&projectRoute)location.reload()})
 load().then(async()=>{
   if(data&&viewName==='preferences'){
-    writebackPanel.open('preferences')
+    writebackPanel.open('preferences',reviewId||null)
     return
   }
   if(data&&viewName==='diagnostics'){
@@ -481,6 +485,10 @@ load().then(async()=>{
       return
     }
     const turn=data.writeback.recent.find(r=>r.items.some(i=>i.id===reviewId))
+    if(turn?.items.some(i=>i.id===reviewId&&i.inbox==='covered')){
+      writebackPanel.open('all',reviewId)
+      return
+    }
     if(!turn||turn.closed)break
     if(!attempt)toast('这一轮还在收尾，正在等待复核内容…')
     await new Promise(done=>setTimeout(done,1500))

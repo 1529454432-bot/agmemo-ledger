@@ -1,4 +1,28 @@
 'use strict'
+// Only propose permissions that can actually follow this version. The
+// server rechecks the revision, binding and previous level on confirmation.
+function skillRenewals(data,target){
+  if(!target.validation.passed||!target.reauthorize)return []
+  const skills=data.skills.filter(s=>!s.guideOnly&&s.ready&&target.reauthorizeSkills.includes(s.id)&&
+    !target.removedSkills?.includes(s.id))
+  const choices=[]
+  function add(skill,fields){
+    const box=document.createElement('input')
+    box.type='checkbox'
+    box.autocomplete='off'
+    box.checked=true
+    choices.push({box,skill,...fields})
+  }
+  const eligible=(s,level)=>level==='guide'||level==='consult'&&s.delegation
+  for(const p of data.projects)for(const s of skills){
+    const access=p.access[s.id]
+    if(p.status!=='ready'||p.suspended.includes(s.id)||p.excluded.includes(s.id)||!eligible(s,access))continue
+    add(s,{project:p,grant:{project:p.id,skill:s.id,access}})
+  }
+  for(const s of skills)if(s.scope&&eligible(s,s.scope.access))add(s,{inherit:s.id})
+  return choices
+}
+
 function createSkillPanel(){
   const home=$('#project-home'),panel=$('#skills'),work=$('#skill-work'),notice=$('#skill-notice')
   const open=$('#open-skills'),back=$('#close-skills'),cards=$('#skill-cards'),search=$('#skill-search')
@@ -26,9 +50,8 @@ function createSkillPanel(){
     auto.checked=data.releases.policy.enabled
     if(!masked&&!pending)load({action:'policy',auto:value,revision:data.revision})
   }
-  const overview=element('div','release-overview'),renewals=element('fieldset','release-renewals')
+  const overview=element('div','release-overview'),renewals=$('#release-renewals'),options=$('#release-options')
   $('#release-prompt').after(overview)
-  $('#release-permissions').after(renewals)
   const scope=createSkillScope({state:()=>data,save:load,request,levels})
   const query=$('#skill-query'),kind=$('#skill-kind'),previous=$('#skill-prev'),next=$('#skill-next')
   const detail=$('.skill-grants'),guideNote=$('#skill-guide').textContent
@@ -78,7 +101,7 @@ function createSkillPanel(){
       scope.edit(item)
       return
     }
-    if(['access','add','codex-secondary','gemini-web-delegate'].includes(version)){
+    if(['access','add','codex-secondary','gemini-web-delegate','agy-delegate','multi-agent-orchestrator'].includes(version)){
       if(data.skills.some(s=>s.id===version)){selected=version;render(data)}
       scope.focus(version)
       return
@@ -149,6 +172,63 @@ function createSkillPanel(){
     $('#release-count').textContent=history.length+' 个版本'
     $('#release-versions').replaceChildren(...history.map(versionRow))
   }
+  function drawRenewals(target,affected){
+    const permissions=$('#release-permissions')
+    const removed=affected.filter(s=>target.removedSkills?.includes(s.id)).map(s=>s.name)
+    const retained=affected.filter(s=>!target.reauthorizeSkills.includes(s.id)).map(s=>s.name)
+    choices=skillRenewals(data,target)
+    options.open=false
+    options.hidden=!choices.length
+    renewals.replaceChildren()
+    const grants=choices.filter(c=>c.grant),rules=choices.filter(c=>c.inherit)
+    function refreshSelection(){
+      const kept=grants.filter(c=>c.box.checked),active=kept.length,future=rules.filter(c=>c.box.checked).length
+      const paused=grants.length-active,disabled=rules.length-future
+      const individual=rules.some(r=>!r.box.checked&&kept.some(c=>c.grant.skill===r.inherit&&c.project.inherited.includes(r.inherit)))
+      const same=!paused&&!disabled
+      permissions.classList.toggle('release-warning',!same||!canSwitch||!!removed.length)
+      if(!canSwitch){permissions.textContent='校验未通过，暂时无法切换。';return}
+      if(!target.reauthorize){permissions.textContent='原有有效授权和继承范围保持不变。';return}
+      const status=[]
+      if(grants.length)status.push('保留 '+active+' 项授权')
+      if(rules.length)status.push('沿用 '+future+' 条继承规则')
+      const headline=choices.length?status.join('，')+'。':'没有需要重新确认的有效权限。'
+      const note=(paused?'暂停 '+paused+' 项权限。':'')+(disabled?'关闭 '+disabled+' 条继承规则。':'')+
+        (individual?'这些规则下仍勾选的项目将改为单独授权。':'')+
+        (removed.length?'目标版本不含'+removed.join('、')+'，对应权限无法沿用。':'')+
+        (retained.length?retained.join('、')+' 的有效授权不变。':'')
+      const adjustable=[...new Set(grants.map(c=>c.grant.access==='consult'?'文字委派':'用法查看'))]
+      if(rules.length)adjustable.push('项目继承')
+      permissions.replaceChildren(element('strong',null,headline),element('small',null,note+
+        (same&&choices.length?'默认沿用原范围，可展开关闭'+adjustable.join('、')+'。':'')+
+        (active?'重新确认的权限将重新统计使用次数。':'')))
+      $('#release-all').disabled=same
+      $('#release-none').disabled=!active&&!future
+    }
+    function selectAll(checked){
+      for(const {box} of choices)box.checked=checked
+      refreshSelection()
+    }
+    $('#release-all').onclick=()=>selectAll(true)
+    $('#release-none').onclick=()=>selectAll(false)
+    function group(title,items){
+      if(!items.length)return
+      const list=element('fieldset')
+      list.append(element('legend',null,title))
+      for(const {box,skill,project:p,grant} of items){
+        const row=element('label')
+        const label=grant?(p.label===p.id?p.id:p.label+' · '+p.id):
+          skill.scope.mode==='category'?'同类项目 · '+data.categories[skill.scope.category]:'所有项目'
+        box.onchange=refreshSelection
+        row.append(box,element('bdi',null,label),element('span',null,skill.name+' · '+levels[grant?.access??skill.scope.access]))
+        list.append(row)
+      }
+      renewals.append(list)
+    }
+    group('当前项目 · 取消勾选即暂停',grants)
+    group('继承规则 · 包括今后接入的项目',rules)
+    refreshSelection()
+  }
   function previewRelease(action,target){
     if(masked||pending||review.open)return
     const {current}=data.releases
@@ -163,7 +243,7 @@ function createSkillPanel(){
       element('small',null,canSwitch?'已核对 '+validation.files+' 个文件、接口标记和运行环境。未运行程序或验证登录。':target.reason))
     const affected=data.skills.filter(s=>!s.guideOnly&&(!current||target.impacted.includes(s.id)))
     $('#release-skills').textContent=affected.map(s=>s.name).join('、')||'无'
-    const projects=data.projects.filter(p=>affected.some(s=>access(p,s)!=='off'))
+    const projects=data.projects.filter(p=>affected.some(s=>access(p,s)!=='off'&&available(p,s)))
     $('#release-project-label').textContent='已授权项目 ('+projects.length+')'
     $('#release-projects').replaceChildren(...projects.map(p=>{
       const name=document.createElement('bdi')
@@ -171,33 +251,7 @@ function createSkillPanel(){
       return name
     }))
     if(!projects.length)$('#release-projects').textContent='无'
-    const permissions=$('#release-permissions')
-    permissions.classList.toggle('release-warning',target.reauthorize)
-    const needsReview=affected.filter(s=>target.reauthorizeSkills?.includes(s.id)??target.reauthorize)
-    const retained=affected.filter(s=>!needsReview.includes(s)).map(s=>s.name)
-    choices=[]
-    renewals.replaceChildren(element('legend',null,'按原权限重新授权'))
-    if(canSwitch)for(const p of projects)for(const s of needsReview){
-      const level=access(p,s)
-      if(level==='off'||!available(p,s))continue
-      const row=element('label'),box=element('input')
-      box.type='checkbox'
-      box.autocomplete='off'
-      row.append(box,element('bdi',null,p.label===p.id?p.id:p.label+' · '+p.id),element('span',null,s.name+' · '+levels[level]))
-      renewals.append(row)
-      choices.push({box,grant:{project:p.id,skill:s.id,access:level}})
-    }
-    if(canSwitch)for(const s of needsReview.filter(s=>s.scope&&s.delegation)){
-      const row=element('label'),box=element('input')
-      box.type='checkbox'
-      row.append(box,element('bdi',null,'今后接入的项目'),element('span',null,s.name+' · 保留原继承范围'))
-      renewals.append(row)
-      choices.push({box,inherit:s.id})
-    }
-    renewals.hidden=!choices.length
-    permissions.textContent=!canSwitch?'校验未通过，暂时无法切换。':target.reauthorize?
-      (choices.length?'仅重新授权勾选项，使用次数重新统计。未勾选的受影响授权将暂停。':'没有可同时重新确认的有效授权。')+
-      (retained.length?retained.join('、')+' 的有效授权将保留。':''):'保留原有的有效授权。不会为未启用的项目开通技能。'
+    drawRenewals(target,affected)
     const names={added:'新增',modified:'修改',removed:'移除'}
     $('#release-file-title').textContent=(current?'文件变更':'首次收录的文件')+' ('+target.changes.length+')'
     $('#release-files').replaceChildren(...target.changes.map(change=>{
@@ -509,7 +563,7 @@ function createSkillPanel(){
         const suspended=data.projects.some(p=>p.suspended?.length)
         announce(!switched?'无法确认目标版本，请核对当前稳定版。':
           '稳定版已'+(change.action==='rollback'?'回滚':'更新')+'至 '+short(change.version)+'。'+
-          (suspended?'仍有项目授权已暂停，请核对下方权限表。':''),!switched||suspended)
+          (suspended?'暂停的授权可在下方权限表中管理。':''),!switched||suspended)
         notice.scrollIntoView({block:'nearest'})
       }else if(change){
         announce('权限已保存。该项目的设置为「'+levels[change.access]+'」。'+(change.antigravity?'请重新连接 Antigravity。':''))

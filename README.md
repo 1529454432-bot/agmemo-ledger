@@ -4,7 +4,7 @@
 
 [Download the latest release](https://github.com/1529454432-bot/agmemo-ledger/releases/latest) · [Review preferences](docs/preferences.md) · [Manage skills](docs/skills.md)
 
-[简体中文](README.zh-CN.md) · [Quick start](#try-it-in-a-minute) · [Writeback](docs/writeback.md) · [Try Gemini](docs/try-gemini.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+[简体中文](README.zh-CN.md) · [Quick start](#connect-your-first-project) · [Offline demo](#try-it-in-a-minute) · [Writeback](docs/writeback.md) · [Try Gemini](docs/try-gemini.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
 Last month you fixed an export bug in Antigravity and recorded why exports must keep the original date. Today you open the project in Codex. It can find that decision and the test you cited. Other projects cannot search that private note.
 
@@ -14,13 +14,24 @@ Agmemo Ledger keeps decisions, findings and failures in project-local Markdown. 
 
 *Offline simulation using the local MCP implementation. The clients and projects are fictional. No account, API key, model download or npm install is required for this demo.*
 
+## Connect your first project
+
+1. Install [Node.js 24 or later](https://nodejs.org/) with SQLite. Extract the tool into a separate folder outside the project. The core needs no npm dependencies.
+2. On Windows, open `Open-AgentMemory.cmd`. On other systems, run `node browse.mjs` in the installation folder. Drop a folder or paste its absolute path and press Enter to preview changes.
+3. On a fresh install, choose **A** to let your existing client organize notes and assess summaries for sharing. The client may send excerpts to its provider and use your model quota. High scores can trigger automatic sharing after local checks. Choose **Y** for manual organization. Existing installations show any saved defaults. Other input cancels.
+4. Open the project in Codex, review workspace trust, tool permissions and `/hooks`, then start a new conversation. Give your agent a normal task. After a verified change, try asking “Why did we make that change and where is the evidence?” in a later session.
+
+You can stay in chat for routine work and follow review links when a decision needs your input. Select a registered project and enter `/repair` to check its setup. The guide preserves notes and custom settings. It ignores `/memory/` in Git for new projects. Check any files already tracked by Git separately.
+
 ## Share summaries and skills across projects
 
 The [shared memory center](docs/portable.md#共享记忆中心) scores each summary for reuse across tasks and within a project category. **Global summaries reach all projects. Category summaries reach matching projects, including future ones.** Source notes stay local. Eligible scores of 85–100 can trigger automatic sharing. You can withdraw a summary from its notification. Review scores of 70–84 in your current browser after pairing, or use the full hub to adjust access. Historical migration requires a separate preview and confirmation in the hub or a separately paired migration page.
 
-Projects using an existing client can assess newly saved notes in the same turn. The [assessment queue](docs/portable.md#什么时候评估怎样处理积压) shows wait reasons and per-project limits. Prioritize a future assessment or confirm a single batch through the local Codex CLI. Instructions for an existing skill can become maintenance suggestions.
+Projects using an existing client can assess newly saved notes in the same turn. The [assessment queue](docs/portable.md#什么时候评估怎样处理积压) shows wait reasons and usage per project. Shared assessments have no daily cap. Each batch contains up to eight items. Prioritize a future assessment or confirm a single batch through the local Codex CLI. Instructions for an existing skill can become maintenance suggestions.
 
-The local hub's **全局技能库** manages a secondary GPT account and Gemini Web separately for each project. Set access for all projects, one project category, or individual projects. New projects inherit confirmed defaults with per-skill exclusions. New text-only guides support AI scope recommendations with human approval. Review source changes and switch or roll back stable snapshots in the hub. You can opt into automatic updates for simple prose changes. Changes to code and permissions require review. Each external question requires a separate local confirmation showing the destination and exact text. Supported Gemini releases expose worker status and separate approvals for warm-up and shutdown. See [installation and revocation](docs/portable.md#全局技能库) and [trust boundaries](SECURITY.md).
+The local hub's **全局技能库** manages a secondary GPT account and Gemini Web separately for each project. Set access for all projects, one project category, or individual projects. New projects inherit confirmed defaults with per-skill exclusions. New text-only guides support AI scope recommendations with human approval.
+
+The hub preselects current valid permissions and inheritance rules for stable updates and rollbacks. Expand the access controls to turn off individual grants or inheritance before confirming. You can opt into automatic updates for simple prose changes. Changes to code and permissions require review. Each external question requires a separate local confirmation showing the destination and exact text. Supported Gemini releases expose worker status and separate approvals for warm-up and shutdown. See [installation and revocation](docs/portable.md#全局技能库) and [trust boundaries](SECURITY.md).
 
 ## What the next agent sees
 
@@ -33,6 +44,8 @@ Sensitive local evidence isolates the affected proposal. Other independently app
 | A cited file changes. | The next [source check](docs/organize.md#来源复核) flags the note for review. The original remains available. |
 
 The [writeback guide](docs/writeback.md) explains the preview, confirmation and receipt for each entry. A `saved` receipt confirms that the note was written. Its claims still need to be checked against the cited evidence.
+
+Both clients notify the assistant at task start when an input restriction prevents writeback. Diagnostics show the reason category without quoting the protected text. An interrupted task with no write attempt needs no manual entry. Check the actual note if a write receipt is incomplete.
 
 ## Try it in a minute
 
@@ -76,11 +89,11 @@ Choose one mode in a separate installation. Discovery is off by default. Review 
 
 Check the configured mode with `node cli.mjs discover status`. Use `node cli.mjs discover remove --apply` to remove the entry. [Security and privacy](SECURITY.md) covers project eligibility and conflicts.
 
-Alternatively, drag a project directory onto `Open-AgentMemory.cmd` on Windows or preview `node cli.mjs onboard --root ABSOLUTE_FOLDER` from your installation. Confirm with Y or repeat the command with `--apply`. This registers the folder, prepares the Markdown files, connects Codex and appends a bounded section to `AGENTS.md`. Review workspace trust, hooks and tool permissions separately. Existing custom settings may need a manual merge.
+For a single project, use the [guided setup](#connect-your-first-project) or preview `node cli.mjs onboard --starter --root ABSOLUTE_FOLDER`. Repeat with `--apply --confirm DIGEST` using the preview's confirmation digest. Existing custom settings may need a manual merge.
 
-## Connect a project
+## Initialize notes manually
 
-Keep the installation and the project in **separate, non-nested folders**. The examples assume an existing sibling folder named `my-project`. Try them first on a disposable project that is safe for your chosen client to read.
+Use `init` if you want to configure the client yourself. Check Git ignore rules and installation defaults separately. Try the commands first on a disposable sibling folder named `my-project` that is safe for your chosen client to read.
 
 ~~~powershell
 $root = (Resolve-Path -LiteralPath ..\my-project).ProviderPath

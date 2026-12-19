@@ -7,12 +7,22 @@ import {home,trustedPath,requireThat,hash} from '../lib/base.mjs'
 import {zip} from './zip.mjs'
 
 const allowed=[
+  'lib/intent-privacy.mjs','tests/intent-privacy.test.mjs','tests/privacy-flow.test.mjs','tests/source-privacy.test.mjs','scripts/check-privacy.mjs',
+  'lib/preference-evolution.mjs','lib/preference-signal.mjs','tests/preference-evolution.test.mjs','tests/preference-signal.test.mjs','tests/local-only.test.mjs',
+  'docs/privacy-and-preferences.md',
+  'docs/assessment.md','docs/node-required.txt',
+  'lib/evidence-score.mjs','tests/assessment-score.test.mjs','lib/similarity.mjs','tests/similarity.test.mjs',
+  'lib/preference-score.mjs','tests/preference-score.test.mjs','lib/aging.mjs','tests/aging.test.mjs',
   'lib/preference-choice.mjs','tests/preference-choice.test.mjs','tests/preference-review.test.mjs',
-  'lib/assessment-queue.mjs','lib/assessment-runner.mjs','tests/global-lifecycle.test.mjs',
+  'lib/assessment-queue.mjs','lib/assessment-runner.mjs','tests/global-lifecycle.test.mjs','tests/assessment-series.test.mjs',
   'lib/skill-scope.mjs','tests/skill-scope.test.mjs','ui/skill-scope.js',
+  'tests/skill-router.test.mjs',
   'lib/skill-lifecycle.mjs','tests/skill-lifecycle.test.mjs','lib/skill-worker.py','lib/skill-worker.mjs','tests/skill-worker.test.mjs',
   'lib/global-memory.mjs','lib/global-eval.mjs','tests/global-eval.test.mjs','tests/global-link.test.mjs','tests/global-memory.test.mjs',
   'lib/global-rating.mjs','lib/global-screen.mjs','tests/global-screen.test.mjs','tests/global-session.test.mjs',
+  'lib/global-context.mjs','tests/global-context.test.mjs',
+  'tests/automation.test.mjs','tests/review-inbox.test.mjs','tests/first-run.test.mjs',
+  'tests/global-focus.test.mjs',
   'tests/global-assessment.test.mjs','tests/global-rating.test.mjs',
   'ui/global.js','ui/global.css','ui/migration.js','ui/migration.css',
   'lib/shared-scope.mjs','lib/shared-migration.mjs','tests/shared-scope.test.mjs','tests/shared-migration.test.mjs',

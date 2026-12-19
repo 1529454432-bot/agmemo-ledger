@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import {fixture,sample,init,req,rpc} from './helpers.mjs'
-import {diagnostics,verifyTurn} from '../lib/turns.mjs'
+import {diagnostics,receipt,verifyTurn} from '../lib/turns.mjs'
 import {readNotes} from '../lib/notes.mjs'
 import {policy} from '../lib/policy.mjs'
 
@@ -44,7 +44,9 @@ test('Antigravity loads current notes once, retrieves selectively, and does not 
     if(fs.statSync(file).isFile())for(const phrase of ['PRIVATE_SESSION_ID','DO_NOT_RETAIN'])assert.ok(!fs.readFileSync(file).includes(phrase))
   }
   const another=hook('PreInvocation',{lastUserInput:'只读，请问护甲？'})
-  assert.deepEqual(another,{})
+  assert.equal(another.injectSteps.length,1)
+  assert.match(another.injectSteps[0].systemMessage.systemMessage,/AM_READ_ONLY.*只读/)
+  assert.doesNotMatch(JSON.stringify(another),/AM-RECALL|护甲/)
   assert.equal(hook('PreToolUse',{...tool,lastUserInput:'只读，请问护甲？'}).decision,'deny')
 })
 test('Stop nudges once only for a confirmed milestone with no write attempt',t=>{
@@ -82,6 +84,23 @@ test('no write on read-only, opt-out, secrets, malformed messages, or declined t
   hook('PreToolUse',tool)
   hook('PostToolUse',{...tool,error:'Permission denied'})
   assert.deepEqual(hook('Stop',idle),{})
+  const plan=hook('PreInvocation',{permissionMode:'plan',lastUserInput:'月票图案我投给第二套。'})
+  assert.match(JSON.stringify(plan),/AM_READ_ONLY/)
+})
+test('a different sensitive cause starts a distinct Antigravity turn even without a stop callback',t=>{
+  const {a,hook,tool}=client(t)
+  const first={lastUserInput:'核对 token=SAMPLE_SENTINEL'}
+  const next={lastUserInput:'核对 sample@example.invalid'}
+  hook('SessionStart')
+  assert.match(JSON.stringify(hook('PreInvocation',first)),/AM_SENSITIVE_INPUT.*凭据/)
+  const notice=hook('PreInvocation',next)
+  assert.match(JSON.stringify(notice),/AM_SENSITIVE_INPUT.*联系方式/)
+  assert.deepEqual(hook('PreInvocation',{...next,invocationNum:1}),{})
+  const current=receipt(a)
+  const stale=hook('PreToolUse',{...tool,...first})
+  assert.match(stale.reason,/AM_SENSITIVE_INPUT.*凭据/)
+  assert.deepEqual(receipt(a),current)
+  assert.doesNotMatch(JSON.stringify([notice,stale,current]),/SAMPLE_SENTINEL|example\.invalid/)
 })
 test('document review never authorizes recording a user request, explicit preferences still work',t=>{
   const {hook,tool,idle}=client(t)

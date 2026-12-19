@@ -152,6 +152,27 @@ test('only the authenticated hub serves global data, assets and actions',async t
   assert.equal((await many.request('/api/global?project=alpha')).status,404)
 })
 
+test('the hub reports assessment usage and rejects the retired daily limit action',async t=>{
+  const {a,dir}=fixture(t)
+  const admin=await hub(dir)
+  t.after(admin.close)
+  const {request}=http(admin.url)
+  const script=await (await request('/global.js')).text()
+  assert.match(script,/usage\.calls/)
+  assert.match(script,/usage\.tokens/)
+  assert.doesNotMatch(script,/assessmentBudget|dailyCalls|dailyTokens|调整每日上限|今日额度不足/)
+  const state=async()=>(await request('/api/global')).json()
+  const {queues,revision}=await state()
+  assert.equal(queues.length,2)
+  for(const q of queues){
+    assert.deepEqual(q.usage,{calls:0,tokens:0})
+    assert.equal(q.budget,undefined)
+  }
+  const old={action:'assessmentBudget',project:a.id,revision,dailyCalls:1,dailyTokens:48000}
+  assert.equal((await request('/api/global',old)).status,400)
+  assert.equal((await state()).revision,revision)
+})
+
 test('only a live pending candidate from the bound project can be focused; the chat link hides its ID',async t=>{
   const {pendingGlobal}=await import('../lib/global-memory.mjs')
   const {a,b,link,calls}=await launch(t)

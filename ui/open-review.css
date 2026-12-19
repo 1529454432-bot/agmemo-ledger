@@ -32,6 +32,8 @@ nav,.toolbar{justify-content:space-between;margin-bottom:1rem}
 .actions{margin-top:1rem}
 footer{margin-top:1.2rem}
 #content article:last-child{padding-bottom:0;margin-bottom:1rem}
+#content article[aria-current]{background:var(--tint);border:0;border-inline-start:4px solid var(--green);padding:1rem;border-radius:9px}
+#content article[aria-current] p{margin-bottom:0}
 #content .scope{font-weight:500;background:var(--tint);padding:.8rem 1rem;border-radius:10px;font-size:.95rem}
 #content .scope small{display:block;border:none;padding:0}
 dialog{border-radius:16px;padding:1.6rem;width:min(92%,32rem);border:none;color:var(--ink);overflow-wrap:anywhere}

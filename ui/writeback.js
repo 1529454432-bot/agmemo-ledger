@@ -1,7 +1,7 @@
 'use strict'
 const writebackPanel=(()=>{
   const statuses={missed:'疑似漏记',review:'待复核',saved:'已保存',exists:'已存在',skipped:'无需记录',blocked:'已拦截',unknown:'回执不完整',
-    partial:'部分成功',isolated:'已隔离'}
+    interrupted:'无写回记录',open:'等待收尾',partial:'部分成功',isolated:'已隔离',covered:'已有相同记忆',clue:'仅线索'}
   const labels={retrospective:'阶段复查发现可能遗漏的成果',verified:'项目依据',test:'测试通过',testFailure:'测试未通过，原因待查',rootCause:'报告已复现问题或定位根因',
     choice:'已明确采纳的决定',milestone:'报告完成一项成果',evidence:'验证依据待核对',conflict:'发现相近记录',limit:'本轮写回已达上限',
     scope:'尚未确认长期适用范围',pending:'等待预览或写回',preflight:'预检需要进一步核对',interrupted:'任务中断',incomplete:'缺少最终回执',manual:'已人工处理',rule:'按项目规则复核'}
@@ -17,13 +17,29 @@ const writebackPanel=(()=>{
   const payload=body=>({op:'writeback',request:JSON.stringify(body)})
   const sourceHint='可填写项目内相对路径，也可在末尾加 #L12-L20，引用能独立支持结论的完整行段。请保留必要上下文。'
   const topicFor=r=>r.isolation||r.refusal==='SENSITIVE_RECORD'||r.items.some(i=>i.review?.protected)?undefined:data.recent.find(x=>x.id===r.topicId)
-  const actionable=(r,x)=>r.closed&&['missed','review'].includes(r.status)&&['missed','review'].includes(x.status)
+  const actionable=(r,x)=>r.closed&&['missed','review'].includes(r.status)&&['missed','review'].includes(x.status)&&x.inbox!=='covered'
+  const itemStatus=x=>x.inbox==='covered'?'covered':x.inbox==='clues'?'clue':x.status
+  const reason=(r,x)=>r.closed&&x.reason==='pending'?'收尾时未收到最终写回结果':labels[x.reason]
+  const quiet=r=>!r.items.length&&!r.refusal&&!r.help&&!r.failures?.length
+  const turnStatus=r=>{
+    if(r.status==='unknown'&&quiet(r)){
+      if(r.closed&&r.activity==='interrupted')return 'interrupted'
+      if(!r.closed&&r.activity==='open')return 'open'
+    }
+    if(!r.closed&&r.status==='skipped')return 'unknown'
+    if(!r.closed||r.items.some(i=>i.inbox==='drafts'))return r.status
+    if(r.items.some(i=>i.inbox==='clues'))return 'clue'
+    if(r.items.some(i=>i.inbox==='covered'))return r.items.some(i=>i.status==='saved')?'saved':'covered'
+    return r.status
+  }
   const isScopeItem=(r,item)=>!r.refusal&&item.preflight==='scope'&&data.writeback.privacy?.effective?.ambiguous==='ask'
-  let page='pending',filterBy='',queueFilter='',destination=null
+  let page='pending',filterBy='',queueFilter='',destination=null,preferenceList=''
   const deferred=new Set()
   function open(tab,fromLink=null){
     destination=fromLink
-    page=tab||(data.writeback.pending?'pending':data.writeback.preferences?.length?'preferences':'all')
+    const w=data.writeback
+    page=tab||((w.inbox?.drafts??w.pending)?'pending':w.preferences?.length?'preferences':w.inbox?.clues?'pending':'all')
+    if(page==='preferences')preferenceList=''
     if(page==='all')healthRequest=null
     queueFilter=''
     group='diagnostics'
@@ -387,6 +403,17 @@ const writebackPanel=(()=>{
     if(item.limitHelp)more.append(reasonCard(item.limitHelp,'修正设置',true))
     return more
   }
+  function scoreDetails(container,item){
+    const rows=[['依据相关性',item.relevance],['写回价值',item.value],['相似度',item.match],['偏好依据',item.preferenceScore]]
+      .filter(([,value])=>Number.isInteger(value?.score))
+    if(!rows.length)return
+    const detail=el('details','wb-score-details',el('summary','',rows.map(([name,v])=>name+'\u00a0'+v.score).join(' · ')))
+    for(const [name,v] of rows){
+      detail.append(box('wb-score-line',el('strong','',name+' '+v.score+'/100'),el('span','',v.reason)))
+    }
+    detail.append(caption('分数只辅助判断，不能替代核实或授权。'))
+    container.append(detail)
+  }
   function reviewCard(r,topic,item){
     const rev=item.review||{origin:'missing',question:labels[item.reason]||'请核对是否需要记录。'}
     const entry=rev.entry
@@ -419,7 +446,7 @@ const writebackPanel=(()=>{
       card.append(box('wb-demo-banner',el('strong','','体验模式'),
         el('span','','数据与文件均为虚构。确认后仅移除示例，项目笔记不会改变。')))
     }
-    const why=isDemo?'本轮自动写入已达上限（模拟）':[item.help?.reason||labels[item.reason],rev.problem].filter(Boolean).join(' ')
+    const why=isDemo?'本轮自动写入已达上限（模拟）':[item.help?.reason||reason(r,item),rev.problem].filter(Boolean).join(' ')
     const promptBox=box('wb-prompt'+(entry?'':' wb-prompt-missing'))
     if(rev.question)promptBox.append(el('p','wb-question sensitive',textOf(rev.question)))
     if(why){
@@ -428,6 +455,7 @@ const writebackPanel=(()=>{
       promptBox.append(whyLine)
     }
     const diag=diagDetails(item)
+    scoreDetails(promptBox,item)
     if(diag)promptBox.append(diag)
     if(entry){
       card.append(candidateView(entry,rev.existing,item))
@@ -487,9 +515,14 @@ const writebackPanel=(()=>{
       if(note)actions.append(button('编辑已有记忆',()=>edit(note),'outline'))
       actions.append(button('修改内容',()=>backfill(item,topic,entry),'outline','edit'),gap(),deferBtn,dismissBtn)
     }else{
-      const hint=rev.protected?'此项仅可暂缓或结束复核。':!['progress','mistakes'].includes(item.target)
+      const finding=!item.isolated&&['progress','mistakes'].includes(item.target)&&item.preflight!=='scope'
+      const local=r.localOnly&&finding
+      const optional=finding&&!r.refusal&&!rev.protected&&![item.code,item.firstCode].some(c=>
+        ['SENSITIVE_INPUT','SENSITIVE_RECORD','PERSONAL_DATA','LOCAL_PATH','REFERENCE_SCOPE'].includes(c))
+      if(local||optional)actions.append(button(local?'仅在本项目补录':'有依据，补录',()=>backfill(item,local?undefined:topic),'outline','edit'))
+      const hint=local?'仅填写可核实的结论，不会参与共享。':rev.protected?'此项仅可暂缓或结束复核。':!['progress','mistakes'].includes(item.target)
         ?'决定和偏好需要用户明确表达，不能根据临时话题补录。'
-        :'没有足够依据生成正文，暂时无需你填写。'
+        :'缺少候选原稿，可跳过。'
       actions.append(caption(hint),gap(),deferBtn,dismissBtn)
     }
     card.append(actions)
@@ -516,7 +549,7 @@ const writebackPanel=(()=>{
           ...(item.steps||[]).map(h=>'AM_'+h.code)
         ]
         if(query&&!searchable.filter(Boolean).join(' ').toLowerCase().includes(query))continue
-        if(entry)ready.push({r,topic,item})
+        if(entry&&item.inbox!=='clues')ready.push({r,topic,item})
         else missing.push({r,topic,item})
       }
     }
@@ -525,13 +558,18 @@ const writebackPanel=(()=>{
     const header=box('wb-group-summary')
     if(total){
       if(!ready.length&&queueFilter==='ready'||!missing.length&&queueFilter==='missing')queueFilter=''
-      for(const [key,label,count] of [['ready','待我确认',ready.length],['missing','待系统补全',missing.length]]){
+      for(const [key,label,count] of [['ready','待核对原稿',ready.length],['missing','仅线索',missing.length]]){
         const chip=button(label+' · '+count,()=>{queueFilter=queueFilter===key?'':key;draw()},'wb-summary-chip is-'+key)
         chip.setAttribute('aria-pressed',String(queueFilter===key))
         chip.disabled=!count
         header.append(chip)
       }
     }
+    if(!query&&w.inbox?.covered)header.append(button('已有相同记忆 · '+w.inbox.covered,()=>{
+      open('all')
+      filterBy='covered'
+      draw()
+    },'wb-summary-chip'))
     header.append(gap(),button('手动新增',()=>backfill(),'outline'))
     list.append(header)
     if(ready.length&&queueFilter!=='missing'){
@@ -541,22 +579,21 @@ const writebackPanel=(()=>{
     }
     if(missing.length&&queueFilter!=='ready'){
       const sec=el('section','wb-group wb-group-missing')
+      sec.append(muted('以下线索缺少候选原稿，无需逐条确认。有可核对的依据时可自行补录。'))
       const groups=Map.groupBy(missing,x=>x.r)
       for(const [r,batch] of groups){
         const cards=batch.map(x=>reviewCard(r,x.topic,x.item))
-        if(cards.length===1)sec.append(cards[0])
-        else{
-          const heading=stamp(r.at)+' · '+batch.length+' 条缺少正文 · 同轮已保存 '+r.items.filter(i=>i.status==='saved').length+' 条'
-          const block=el('details','wb-turn',el('summary','',heading),...cards)
-          block.open=queueFilter==='missing'
-          sec.append(block)
-        }
+        const saved=r.items.filter(i=>i.status==='saved').length
+        const heading=stamp(r.at)+' · '+batch.length+' 条线索'+(saved?' · 同轮已保存 '+saved+' 条':'')
+        const block=el('details','wb-turn',el('summary','',heading),...cards)
+        block.open=queueFilter==='missing'||!!query
+        sec.append(block)
       }
       list.append(sec)
     }
     if(!total){
       list.append(empty(query?'没有匹配的待复核项':'暂无待复核成果',
-        query?'可以换个关键词试试。':'客户端完成项目任务并产生待确认记录后，会在这里集中核对。'))
+        query?'可以换个关键词试试。':w.inbox?.covered?'已有相同结论和依据，无需重复处理。原稿保留至缓存到期。':'客户端完成项目任务并产生待确认记录后，会在这里集中核对。'))
     }
     return list
   }
@@ -568,7 +605,7 @@ const writebackPanel=(()=>{
   }
   const isolationCause=item=>item.field==='ref'?'依据可能含敏感信息':'候选内容可能含敏感信息'
   function isolatedLine(item,index){
-    const note=item.field==='ref'?'请在本机核对依据。今后可用 #L12-L20 指定完整的安全行段，不能省略会影响结论的上下文。':
+    const note=item.sourceRisk?'来源风险 '+item.sourceRisk.score+' / 100。'+item.sourceRisk.reason:item.field==='ref'?'请在本机核对依据。今后可用 #L12-L20 指定完整的安全行段，不能省略会影响结论的上下文。':
       '请在本机核对候选字段，避免提交凭据或私人原文。'
     const body=box('wb-info',
       row(el('h3','','第 '+index+' 项 · '+targetName(item.target)),tag('isolated')),
@@ -578,8 +615,10 @@ const writebackPanel=(()=>{
     line.id='diagnosis-'+item.id
     return line
   }
-  const incomplete=r=>r.status==='unknown'||!r.closed&&r.status==='skipped'
-  const quiet=r=>incomplete(r)&&!r.items.length&&!r.refusal&&!r.failures?.length
+  const activityNotes={
+    interrupted:'本轮已中断，未发现写回尝试。无需审核。',
+    open:'客户端尚未报告本轮结束，任务可能仍在进行。暂无待审核的内容。'
+  }
   function linkedCard(w,id){
     // The launcher ID can refer to the turn, one candidate or a single
     // failed tool call. Do not infer a target from timestamps or list order.
@@ -598,10 +637,13 @@ const writebackPanel=(()=>{
     const item=r.items.find(i=>i.id===id)
     const failure=r.failures?.find(f=>f.id===id)
     const review=item?actionable(r,item):!failure&&r.items.some(i=>actionable(r,i))
-    const decision=review?'需要你核对内容':r.hook?'写入前已拦截，无需审核':
-      failure||r.layer==='diagnostic'?'仅供排查，无需审核':incomplete(r)?'回执不完整，无需判断':'无需审核'
+    const status=item?itemStatus(item):turnStatus(r)
+    const decision=!failure&&status==='covered'?'已有相同记忆，无需重复处理':!failure&&status==='clue'?'仅线索，无需确认':
+      review?'需要你核对内容':r.hook?'写入前已拦截，无需审核':
+      failure||r.layer==='diagnostic'?'仅供排查，无需审核':turnStatus(r)==='unknown'?'回执不完整，无需判断':'无需审核'
     const title=item?'本次链接指向第 '+(r.items.indexOf(item)+1)+' 项':failure?'本次链接指向这次工具调用':'本次链接指向这条回执'
-    const marker=row(el('strong','',title),gap(),el('span','',decision))
+    const others=item&&r.items.filter(i=>i!==item&&i.inbox==='drafts').length
+    const marker=row(el('strong','',title),gap(),el('span','',decision+(others?'。同轮另有 '+others+' 份原稿待核对。':'')))
     marker.classList.add('wb-link-marker')
     marker.setAttribute('role','status')
     card.prepend(marker)
@@ -622,9 +664,9 @@ const writebackPanel=(()=>{
     }
     const meta=[clients[r.client]||'记忆中心',stamp(r.at),r.continued?'连续任务 · 第 '+r.step+' 步':categories[r.category]]
     if(r.layer)meta.push(layers[r.layer]||({draft:'候选草稿',demo:'体验示例'})[r.layer])
-    if(!r.closed&&!incomplete(r))meta.push('未收到收尾通知')
+    const status=turnStatus(r)
+    if(!r.closed&&!['unknown','open'].includes(status))meta.push('未收到收尾通知')
     const counts=r.isolation
-    const status=!r.closed&&r.status==='skipped'?'unknown':r.status
     const tags=counts?.saved?[tag('partial')]:[]
     if(counts&&counts.isolated===items.length&&status==='blocked')tags.push(tag('isolated'))
     else if(!tags.length||status!=='saved')tags.push(status==='unknown'?
@@ -640,9 +682,11 @@ const writebackPanel=(()=>{
       note.id='diagnosis-'+f.id
       panel.append(note)
     }
-    if(r.help&&!items.some(x=>x.code===r.refusal)&&!r.failures?.some(x=>x.help.code===r.refusal))
+    if(r.help&&r.inputBlocked&&!r.refusal)panel.append(reasonCard(r.help,'输入检查'))
+    else if(r.help&&!items.some(x=>x.code===r.refusal)&&!r.failures?.some(x=>x.help.code===r.refusal))
       panel.append(reasonCard(r.help,stageNames[r.refusalStage]||'拒绝回执'))
-    if(items.length===0&&!r.help&&!r.failures?.length)panel.append(muted(!r.closed?'客户端尚未报告本轮结束。这里没有待审核的内容。':({
+    if(activityNotes[status])panel.append(muted(activityNotes[status]))
+    else if(items.length===0&&!r.help&&!r.failures?.length)panel.append(muted(!r.closed?'客户端尚未报告本轮结束。这里没有待审核的内容。':({
       blocked:'本轮受权限或隐私规则限制。',unknown:'未收到完整的写回结果，无法确认是否保存。无需审核，请勿重复提交。',
       skipped:'本轮没有发现需要长期保存的新成果。'
     })[r.status]||'本轮未收到独立的成果回执。'))
@@ -654,29 +698,38 @@ const writebackPanel=(()=>{
       if(stopped&&['review','missed'].includes(item.status))continue
       const v=data.versions.find(x=>x.id===item.version)
       const type=scopes[item.scopeChoice]||targetName(item.target)
-      const body=box('wb-info',el('h3',v?'sensitive':'',v?.title||(item.status==='exists'?'重复项已跳过':labels[item.reason])),caption(type+' · '+statuses[item.status]))
+      const state=itemStatus(item)
+      const covered=state==='covered'
+      const title=v?.title||(covered?item.review.entry.title:item.status==='exists'?'重复项已跳过':reason(r,item))
+      const body=box('wb-info',el('h3',v||covered?'sensitive':'',title),caption(type+' · '+statuses[state]))
+      if(covered){
+        body.append(muted(item.review.question),el('details','wb-covered-detail',el('summary','','对照原稿和现有记忆'),
+          candidateView(item.review.entry,item.review.existing,item)))
+      }
       if(item.preflight){
         const timeline=[outcomes[item.preflight]]
         if(item.corrections)timeline.unshift('已修正 '+item.corrections+' 次')
         if(item.scopeChoice)timeline.push(scopes[item.scopeChoice])
         if(item.reason==='manual'&&!item.scopeChoice)timeline.push('人工处理')
         if(['saved','unknown'].includes(item.status))timeline.push(statuses[item.status])
+        if(covered)timeline.push(statuses.covered)
         body.append(el('p','wb-flow',timeline.join('  →  ')))
         for(const [i,step] of (item.steps||[]).entries())body.append(reasonCard(step,'修正前 '+(i+1),true))
       }
-      if(item.help)body.append(reasonCard(item.help,item.preflight==='ready'?'写回':'预检',item.reason==='manual'||item.status==='exists'))
-      if(item.limitHelp)body.append(reasonCard(item.limitHelp,'修正设置',item.reason==='manual'))
+      if(item.help)body.append(reasonCard(item.help,item.preflight==='ready'?'写回':'预检',covered||item.reason==='manual'||item.status==='exists'))
+      if(item.limitHelp)body.append(reasonCard(item.limitHelp,'修正设置',covered||item.reason==='manual'))
+      scoreDetails(body,item)
       if(item.risks?.length){
         const details=el('details','wb-warnings',el('summary','',(item.status==='saved'?'已复核':'核对提示')+' · '+item.risks.length+' 项'))
         for(const code of item.risks)details.append(muted(data.writeback.riskLabels[code]||code))
         body.append(details)
       }
-      const line=box('wb-item',el('span','wb-point wb-'+item.status),body)
+      const line=box('wb-item',el('span','wb-point wb-'+state),body)
       line.id='diagnosis-'+item.id
       const actions=row()
       if(v)actions.append(button('查看版本',()=>organizer.version(v),'org-text'))
       if(actionable(r,item)&&(!data.writeback.cacheUnavailable||item.review?.origin==='demo')){
-        actions.append(button('去待复核处理',()=>jumpToReview(item.id),'outline'))
+        actions.append(button(state==='clue'?'查看线索':'去待复核处理',()=>jumpToReview(item.id),'outline'))
       }
       if(actions.childNodes.length)line.append(actions)
       panel.append(line)
@@ -733,13 +786,14 @@ const writebackPanel=(()=>{
   }
   function trends(w){
     const d=w.insights,c=d.corrections,m=d.intervention
+    const interrupted=w.recent.filter(r=>!r.layer&&turnStatus(r)==='interrupted').length
     const list=box('org-list wb-trends')
     const rate=n=>n===null?'暂无样本':(100*n).toLocaleString('zh-CN',{maximumFractionDigits:1})+'%'
     const stat=(label,value,foot)=>box('org-box wb-stat',caption(label),el('b','',value),caption(foot))
-    list.append(row(el('h2','','近 24 小时'),gap(),caption(d.turns+' 轮已结束 · '+d.candidates+' 项预检')),
+    list.append(row(el('h2','','近 24 小时'),gap(),caption(d.turns+' 轮纳入统计 · '+d.candidates+' 项预检')),
       box('wb-stats',stat('修正后保存',rate(c.rate),c.saved+' / '+c.items+' 项 · '+c.attempts+' 次修正'),
-        stat('人工介入或待处理',rate(m.rate),m.handled+' 项已处理 · '+m.pending+' 项待复核'),
-        stat('正式拒绝',String(d.refused)+' 轮',d.unknown+' 轮回执不完整，未计入比例')),
+        stat('人工处理与复核线索',rate(m.rate),m.handled+' 项已处理 · '+(m.pending-(m.clues??0))+' 份原稿 · '+(m.clues??0)+' 条线索'),
+        stat('正式拒绝',String(d.refused)+' 轮',(interrupted?interrupted+' 轮中断且无写回记录 · ':'')+(d.unknown-interrupted)+' 轮回执不完整')),
       muted('修正后有 '+c.ready+' 项通过预检。只有收到实际保存回执的修正项才计入成功率。人工补录单独统计。'))
     const time=ms=>new Date(ms).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
     const section=box('org-box wb-times',row(el('h2','','时段分布'),gap(),caption('每 6 小时一组')))
@@ -753,7 +807,7 @@ const writebackPanel=(()=>{
       body.append(tr)
     }
     table.append(el('thead','',head),body)
-    section.append(table,caption('按任务开始时间分组，人工介入含待处理项。仅统计本项目可见的已结束回执，排除状态未知和历史缓存副本。'))
+    section.append(table,caption('按任务开始时间分组，人工介入含待处理项。仅统计本项目可见的已结束回执。中断且无写回记录的轮次、回执不完整的轮次和历史缓存副本不计入比例。'))
     list.append(section)
     const causes=box('org-box wb-causes',el('h2','','触发原因'),muted('每项预检只计最初的原因。正式拒绝按轮统计，两列可能涉及同一轮。'))
     if(!d.reasons.length)causes.append(muted('最近没有可统计的预检问题或拒绝回执。'))
@@ -778,9 +832,7 @@ const writebackPanel=(()=>{
     }
     return list
   }
-  function preferencesView(w,query){
-    const items=w.preferences??[]
-    const list=box('org-list')
+  function suggestions(list,items,query){
     list.append(row(el('h2','','个人偏好建议'),gap(),caption('待决定 '+items.length+' 项')),
       muted('先核对这段话是否准确，再选择适用范围。选择后可预览，确认前不会写入。'))
     const filtered=items.filter(x=>(x.title+x.body).toLowerCase().includes(query))
@@ -797,32 +849,125 @@ const writebackPanel=(()=>{
       const expiry=new Date(item.expires).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
       const card=box('org-box wb-pref',row(el('h3','',item.title),gap(),caption(item.history?'历史复核':'近期重复')),
         el('p','wb-pref-body',item.body),
+        box('wb-score-slot'),
         caption(item.threads+' 个对话 · 至少 '+item.count+' 个轮次 · '+expiry+' 到期'),source,
         box('wb-card-actions',button('仅本项目',choose('project'),'outline'),button('所有项目',choose('global'),'outline'),
           gap(),button('忽略',choose('dismiss'),'org-text')))
       card.setAttribute('role','group')
       card.setAttribute('aria-label',item.title)
+      scoreDetails(card.querySelector('.wb-score-slot'),item)
       list.append(card)
     }
-    const guide=box('org-box',el('h2','','选择后会怎样'),
+    return box('org-box',el('h2','','选择后会怎样'),
       el('h3','','仅本项目'),muted('写入本项目个人偏好，不进入共享评估。'),
       el('h3','','所有项目'),muted('写入本项目后参加共享评估。符合条件时可自动收录，之后仍可撤回。'),
       el('h3','','忽略'),muted('清除这次建议，已有记忆不变。后续出现新的重复要求时可再次建议。'))
+  }
+  const evolutionLabels={withdraw:'在所有项目撤销此项',exclude:'排除本项目',restore:'重新判断是否适用',local:'退出跨项目比对',
+    enable:'开启自动试用',disable:'关闭自动试用'}
+  function evolutionAction(id,choice){
+    const b=button(evolutionLabels[choice],()=>{
+      destination=null
+      review(payload({action:'evolution',id,choice}))
+    },choice==='withdraw'?'org-text':'outline')
+    b.dataset.evolution=choice
+    return b
+  }
+  const activePreference=x=>x.status==='active'&&x.scope!=='candidate'
+  function evolutionCard(item){
+    const scope={trial:'本项目试用',candidate:'跨项目备选',category:'同类共享 · '+categories[data.category],all:'全局偏好'}
+    const active=activePreference(item)
+    const state=item.status==='excluded'?'已排除本项目':item.status==='paused'?'已暂停':''
+    const badge=el('span','wb-tag '+(active?'wb-saved':'wb-skipped'),state||scope[item.scope])
+    const card=box('org-box wb-evolution',row(el('h3','',item.title),gap(),badge),el('p','wb-pref-body',textOf(item.body)))
+    card.setAttribute('role','group')
+    card.setAttribute('aria-label',item.title)
+    if(item.id===destination){
+      card.classList.add('wb-arrival','wb-target')
+      card.prepend(el('strong','wb-pref-focus','本次打开的偏好'))
+    }
+    const notes=[]
+    if(state&&item.scope!=='candidate')notes.push(scope[item.scope])
+    if(!state&&item.expires)notes.push(stamp(item.expires)+' 到期')
+    if(item.reason)card.append(muted(item.reason))
+    scoreDetails(card,item)
+    if(notes.length)card.append(caption(notes.join(' · ')))
+    const actions=['local','exclude','restore','withdraw'].filter(choice=>item.actions?.includes(choice))
+    if(actions.length)card.append(box('wb-card-actions',...actions.map(choice=>evolutionAction(item.id,choice))))
+    return card
+  }
+  function preferencesView(w,query){
+    const evolution=w.evolution
+    const items=w.preferences??[]
+    const list=box('org-list'),rail=box('org-rail wb-pref-guide')
+    const available=evolution&&!evolution.unavailable&&!evolution.blocked
+    const visible=available?evolution.items??[]:[]
+    const active=visible.filter(activePreference),inactive=visible.filter(x=>!activePreference(x))
+    const linked=destination&&visible.find(x=>x.id===destination)
+    if(!preferenceList){
+      if(linked)preferenceList=activePreference(linked)?'active':'inactive'
+      else preferenceList=items.length?'pending':active.length?'active':inactive.length?'inactive':'pending'
+    }
+    if(!available)preferenceList='pending'
+    if(evolution){
+      const heading=row(el('h2','','本项目自动试用'),gap())
+      if(evolution.unavailable)list.append(box('org-box wb-link-notice',el('h2','','自动偏好暂不可用'),muted('无法核对当前状态，请稍后刷新。')))
+      else if(evolution.blocked)list.append(box('org-box',heading,muted('当前缓存或隐私设置不允许自动识别。')))
+      else{
+        heading.append(el('span','wb-tag '+(evolution.enabled?'wb-saved':'wb-skipped'),evolution.enabled?'已开启':'已关闭'))
+        rail.append(box('org-box wb-pref-setting',heading,muted('只影响自动偏好。本人已确认的长期偏好保持不变。'),
+          evolutionAction('settings',evolution.enabled?'disable':'enable')))
+        const filters=box('wb-pref-filters')
+        filters.setAttribute('role','group')
+        filters.setAttribute('aria-label','按偏好状态筛选')
+        for(const [key,label,count] of [['pending','待决定',items.length],['active','使用中',active.length],['inactive','未启用',inactive.length]]){
+          const b=button(label+' '+count,()=>{
+            preferenceList=key
+            destination=null
+            search.value=''
+            draw()
+            $('#workspace').scrollTop=0
+            $('.wb-pref-filters [aria-pressed=true]').focus({preventScroll:true})
+          })
+          b.dataset.preferences=key
+          b.setAttribute('aria-pressed',String(preferenceList===key))
+          filters.append(b)
+        }
+        list.append(filters)
+      }
+    }
+    if(destination&&!linked&&!query&&!evolution?.unavailable)list.append(
+      box('org-box wb-link-notice',el('h2','','这项偏好已过期、已撤销或当前不可见'),muted('请核对本项目当前的偏好列表。')))
+    if(preferenceList==='pending')rail.append(suggestions(list,items,query))
+    else{
+      const inUse=preferenceList==='active'
+      const filtered=(inUse?active:inactive).filter(x=>(x.title+x.body).toLowerCase().includes(query))
+      list.append(muted(inUse?'以下偏好适用于本项目。可先预览变更，再决定是否确认。':'这些偏好当前不在本项目使用。备选偏好不会提供给其他项目。'))
+      if(!filtered.length)list.append(empty(query?'没有匹配的偏好':inUse?'暂无使用中的偏好':'暂无未启用的偏好',
+        query?'清空搜索后可查看当前列表。':'可切换上方筛选查看其他偏好。'))
+      if(filtered.includes(linked))list.append(evolutionCard(linked))
+      for(const item of filtered)if(item!==linked)list.append(evolutionCard(item))
+      rail.append(box('org-box',el('h2','','适用范围'),
+        el('h3','','本项目试用'),muted('试用只在本项目生效，试用期满不会因沉默自动固定。'),
+        el('h3','','同类共享与全局偏好'),muted('自动扩大范围需要不同项目的独立确认。排除本项目将暂停使用和贡献，其他项目的适用范围也可能缩小。')))
+    }
     const privacyNote=box('org-box',el('h2','','依据与隐私'),
-      muted('建议来自本项目的用户表达。历史复核与短期观察可能重叠，次数取较大值。建议中只保留主题和统计。'),
+      muted(preferenceList==='pending'?'建议来自本项目的用户表达。历史复核与短期观察可能重叠，次数取较大值。建议中只保留主题和统计。':
+        '跨项目比对不展示其他项目的名称或对话。撤销单项会停止所有项目使用这项自动偏好。'),
       muted('偏好只说明协作方式，不会授予工具权限。'),button('隐私与写入设置',privacy,'org-text','shield'))
-    return box('org-content org-columns',list,box('org-rail wb-pref-guide',guide,privacyNote))
+    rail.append(privacyNote)
+    return box('org-content org-columns wb-pref-layout',list,rail)
   }
   function draw(){
     const w=data.writeback
     search.disabled=page==='trends'
-    search.placeholder=page==='preferences'?'搜索建议标题或内容':page==='trends'?'选择原因码可查看相关回执':page==='pending'?'搜索待复核标题、正文、依据或问题':'搜索原因码、客户端、状态或线索'
+    search.placeholder=page==='preferences'?'搜索当前偏好列表':page==='trends'?'选择原因码可查看相关回执':page==='pending'?'搜索待复核标题、正文、依据或问题':'搜索原因码、客户端、状态或线索'
     const back=button('返回记忆库',()=>{group='all';search.value='';render()},'org-text','back')
     const tabs=box('org-tabs')
     for(const [key,text] of [['pending','待复核'],['preferences','个人偏好'],['all','近期回执'],['trends','原因与趋势']]){
       const b=button(text,()=>open(key))
       b.setAttribute('aria-current',String(key===page))
-      if(key==='pending')b.append(el('span','org-count',String(w.pending)))
+      if(key==='pending')b.append(el('span','org-count',String(w.inbox?.drafts??w.pending)))
       if(key==='preferences'&&w.preferences?.length)b.append(el('span','org-count',String(w.preferences.length)))
       tabs.append(b)
     }
@@ -857,31 +1002,36 @@ const writebackPanel=(()=>{
       '轮次检查拦截 '+(w.hookFailures??0)+' 次 · MCP 工具异常 '+(w.mcpFailures??0)+' 次')+'。需要人工处理的内容请看「待复核」。'))
     if(w.failuresUnavailable||w.turnsUnavailable)list.append(muted('部分回执存储不可用，以下列表可能不完整。请检查本机目录权限与占用情况。'))
     let count=landing?.r?1:0
-    const folded=[]
+    const folded={interrupted:[],unknown:[]}
     for(const r of w.recent){
       if(r===landing?.r)continue
-      if(!query&&!filterBy&&quiet(r)){folded.push(r);continue}
+      const status=turnStatus(r)
+      if(!query&&!filterBy&&folded[status]&&quiet(r)){folded[status].push(r);continue}
       const items=r.items
       const partial=!!r.isolation?.saved
       if(filterBy==='partial'&&!partial||filterBy==='isolated'&&!r.isolation)continue
-      if(filterBy&&!['partial','isolated'].includes(filterBy)&&filterBy!==(incomplete(r)?'unknown':r.status)&&!items.some(x=>x.status===filterBy))continue
+      if(filterBy&&!['partial','isolated'].includes(filterBy)&&filterBy!==status&&!items.some(x=>itemStatus(x)===filterBy))continue
       const topic=topicFor(r)
-      const values=[clients[r.client],categories[r.category],topic?.summary,statuses[r.status],r.refusal&&'AM_'+r.refusal,r.help?.reason,
-        partial&&statuses.partial,isolationText(r.isolation),incomplete(r)&&('状态未知 回执不完整 '+(r.closed?'结果未确认':'未收到收尾通知')),
+      const values=[clients[r.client],categories[r.category],topic?.summary,statuses[status],activityNotes[status],r.help?.reason,
+        r.refusal?'AM_'+r.refusal:r.inputBlocked&&'输入检查 AM_'+r.inputBlocked,
+        partial&&statuses.partial,isolationText(r.isolation),status==='unknown'&&('状态未知 '+(r.closed?'结果未确认':'未收到收尾通知')),
         ...(r.failures??[]).flatMap(f=>['AM_'+f.help.code,f.help.reason]),...items.flatMap(x=>
-        [targetName(x.target),statuses[x.status],labels[x.reason],x.code&&'AM_'+x.code,x.help?.reason,x.limit&&'AM_'+x.limit,x.limitHelp?.reason,scopes[x.scopeChoice],
+         [targetName(x.target),statuses[itemStatus(x)],x.inbox==='covered'&&x.review.entry.title,labels[x.reason],x.code&&'AM_'+x.code,x.help?.reason,x.limit&&'AM_'+x.limit,x.limitHelp?.reason,scopes[x.scopeChoice],
           ...x.steps?.map(h=>'AM_'+h.code)??[],x.isolated?isolationCause(x):data.versions.find(v=>v.id===x.version)?.title])]
       if(!values.join(' ').toLowerCase().includes(query))continue
       list.append(eventCard(r,topic,items))
       count++
     }
-    if(folded.length){
-      const group=el('details','org-box wb-quiet',el('summary','','回执不完整 · '+folded.length+' 条，无需逐条审核'),
-        muted('以下会话缺少收尾通知或写回结果，也没有待审核的候选。仅凭这些回执无法判断是否保存。'))
-      group.append(...folded.map(r=>eventCard(r,topicFor(r),r.items)))
+    for(const [status,rows] of Object.entries(folded)){
+      if(!rows.length)continue
+      const title=status==='interrupted'?'中断且无写回记录':statuses[status]
+      const group=el('details','org-box wb-quiet',el('summary','',title+' · '+rows.length+' 条，无需逐条审核'))
+      if(status==='unknown')group.append(muted('以下会话缺少收尾通知或写回结果，也没有待审核的候选。仅凭这些回执无法判断是否保存。'))
+      group.append(...rows.map(r=>eventCard(r,topicFor(r),r.items)))
       list.append(group)
+      count+=rows.length
     }
-    if(!count&&!folded.length)list.append(empty(query||filterBy?'没有匹配的记录':'暂无会话回执',
+    if(!count)list.append(empty(query||filterBy?'没有匹配的记录':'暂无会话回执',
       query||filterBy?'可以换个关键词或清除筛选。':'客户端完成项目任务后，这里会显示回执和复核结果。'))
     $('#workspace').replaceChildren(box('org-wrap wb-wrap',head,box('org-content org-columns',list,aside(w))))
   }

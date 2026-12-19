@@ -6,6 +6,60 @@ import {DatabaseSync} from 'node:sqlite'
 import {fixture, sample, init, req} from './helpers.mjs'
 import {diagnostics,receipt} from '../lib/turns.mjs'
 import {databaseFile} from '../lib/store.mjs'
+import {writebackStatus} from '../lib/writeback-admin.mjs'
+import {publicReport} from '../lib/outcomes.mjs'
+import {policy} from '../lib/policy.mjs'
+import {explain} from '../lib/rejections.mjs'
+import {pair,result} from './batch-client.mjs'
+
+test('input diagnostics expose only a bounded reason, never a matched value or inferred legacy cause',()=>{
+  const task='请测试导出功能。\n',file='/tmp/example.txt'
+  for(const [value,reason] of [
+    ['token=FAKE_VALUE','credential'],['demo@example.invalid','contact'],
+    [file+' 私密内容','private'],[file+' 12345678','digits'],['/tmp/doc[1]','pathBoundary'],
+    ['## codex-clipboard-x.png: '+file,'attachment'],['/tmp/doc%250A','encoding']
+  ]){
+    const info=policy(task+value)
+    assert.equal(info.code,'SENSITIVE_INPUT')
+    assert.equal(info.inputReason,reason)
+    assert.equal(info.query,'')
+    const help=explain(info.code,'input',undefined,undefined,reason)
+    assert.equal(help.inputReason,reason)
+    assert.ok(!JSON.stringify(help).includes(value))
+  }
+  assert.equal(policy(file).inputReason,'pathOnly')
+  assert.equal(policy(task+file,'software',{paths:'block'}).inputReason,'pathPolicy')
+  for(const reason of ['PRIVATE_FRAGMENT','constructor',{},null]){
+    assert.deepEqual(explain('SENSITIVE_INPUT','input',undefined,undefined,reason),explain('SENSITIVE_INPUT','input'))
+  }
+})
+for(const actor of ['codex','antigravity'])test(actor+' retains the same input diagnostic with or without a write attempt',t=>{
+  const {a,start,stop,before}=pair(t,actor)
+  const text='请测试导出功能。\n/tmp/PRIVATE_FOLDER/example.txt 12345678'
+  const guide=start(text)
+  assert.match(JSON.stringify(guide),/连续数字/)
+  const first=receipt(a).outcome
+  assert.equal(first.inputBlocked,'SENSITIVE_INPUT')
+  assert.equal(first.inputReason,'digits')
+  assert.equal(first.refusal,undefined)
+  assert.equal(publicReport({...first,inputReason:'PRIVATE_FRAGMENT'}).inputReason,undefined)
+  stop()
+  start('请测试导出功能。demo@example.invalid')
+  const pre=before({candidates:[result]})
+  assert.match(JSON.stringify(pre),/联系方式/)
+  const current=receipt(a)
+  assert.equal(current.lastRejection.inputReason,'contact')
+  const state=writebackStatus(a)
+  const prev=state.recent.find(x=>x.id===first.id)
+  assert.equal(prev.help.inputReason,'digits')
+  assert.equal(prev.refusal,undefined)
+  assert.equal(prev.items.length,0)
+  const now=state.recent.find(x=>x.id===current.outcome.id)
+  assert.equal(now.refusalStage,'preflight')
+  assert.equal(now.help.inputReason,'contact')
+  assert.equal(state.pending,0)
+  assert.doesNotMatch(JSON.stringify([guide,pre,now,prev,current]),/PRIVATE_FOLDER|12345678|demo@example/)
+})
 
 function work(t) {
   const f=fixture(t)

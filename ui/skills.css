@@ -105,7 +105,12 @@
 #release-overview p{margin-top:4px}
 #release-overview small{display:block;color:var(--muted);font-size:13px;margin-top:6px}
 #release-overview.release-warning small{color:#804e18}
-#release-renewals{margin:12px 0 0;min-width:0;border:1px solid var(--line);border-radius:10px;padding:5px 12px 8px}
+#release-options{margin:9px 0 0;min-width:0;border:1px solid var(--line);border-radius:10px;padding:0 12px}
+#release-options summary{cursor:pointer;color:var(--green);font-weight:600;font-size:13px;padding:10px 0}
+.release-selection{display:flex;gap:8px;flex-wrap:wrap}
+.release-selection button{padding:4px 9px;font-size:13px;border:1px solid #bfd4c5;color:var(--green)}
+.release-selection button:disabled{opacity:.6}
+#release-renewals fieldset{min-width:0;border:none;padding:0 0 6px;margin:12px 0 0}
 #release-renewals legend{color:var(--green);font-weight:600;font-size:13px;padding:0 4px}
 #release-renewals label{padding:8px 0;font-size:13px}
 #release-renewals label+label{border-top:1px solid #e8eee8}
@@ -113,8 +118,9 @@
 #release-renewals span{margin-left:auto;color:var(--muted);text-align:right}
 #release-projects{max-height:94px;overflow-y:auto}
 #release-projects bdi{display:inline-block;font-size:13px;border:1px solid #d9e5db;background:#fff;border-radius:6px;padding:1px 6px;margin:0 5px 3px 0;max-width:100%}
-#release-permissions{color:var(--green);font-weight:600;line-height:1.7}
-#release-permissions.release-warning{color:#804e18;background:#fff1dc;padding:10px 12px;border-radius:10px}
+#release-permissions{color:var(--green);line-height:1.65;background:#eaf5ed;padding:10px 12px;border-radius:10px}
+#release-permissions small{display:block;font-size:13px}
+#release-permissions.release-warning{color:#804e18;background:#fff1dc}
 #release-consequence,#release-diff-notice{color:var(--muted);font-size:13px;margin-top:7px;line-height:1.7}
 #release-file-title{font-size:14px;margin:16px 0 0}
 #release-files{max-height:137px}

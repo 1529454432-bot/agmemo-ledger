@@ -38,7 +38,7 @@ jobs:
         run: node scripts/package.mjs
       - name: Verify archives, clean installation and tracked files
         run: node scripts/check-release.mjs --git
-      - name: Verify upgrade from v0.12.0
+      - name: Verify upgrades from v0.12.0 and v0.13.0
         run: node scripts/check-upgrade.mjs
       - name: Preserve reviewed artifacts
         if: github.event_name != 'pull_request' && matrix.os == 'windows-latest' && matrix.node == 26

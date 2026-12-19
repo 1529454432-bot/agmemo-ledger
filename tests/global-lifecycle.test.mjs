@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
 import {pair,result,rootCause} from './batch-client.mjs'
 import {append} from './helpers.mjs'
+import {day} from '../lib/base.mjs'
+import {identity} from '../lib/shared-scope.mjs'
 import {call} from '../lib/protocol.mjs'
 import {decodeAssessment,switches} from '../lib/assessment-runner.mjs'
 import {plannedBatch} from '../lib/assessment-queue.mjs'
@@ -36,18 +39,77 @@ function seed(p){
   fs.writeFileSync(path.join(p.root,previous.ref),previous.summary)
   assert.equal(append(p,previous).status,'saved')
 }
-test('oversize items never starve smaller items or cause a scoped request to pick up the backlog',()=>{
-  let data
+test('large estimates accumulate without trimming the batch or expanding the requested scope',()=>{
+  const prior={day:'2000-01-01',calls:3,tokens:48000,short:day(),limits:{dailyCalls:1,dailyTokens:4096}}
+  let data={v:JSON.stringify(prior)}
   const db={prepare:()=>({get:()=>data,run:(key,v)=>{data={v}}})}
   const waiting=[60000,4000,5000].map((size,i)=>({size,id:String(i),row:{date:'2026-01-01'}}))
-  const plan=ids=>plannedBatch(db,{binding:'example',waiting},ids,item=>item,
-    rows=>rows.reduce((sum,x)=>sum+x.size,4096))
-  assert.equal(plan(['0']).status,'budget')
-  assert.equal(JSON.parse(data.v).calls,undefined)
-  const result=plan()
-  assert.deepEqual(result.items.map(x=>x.id),['1','2'])
-  assert.equal(JSON.parse(data.v).calls,1)
-  assert.equal(JSON.parse(data.v).tokens,13096)
+  const plan=(ids,preview=false)=>plannedBatch(db,{binding:'example',waiting},ids,item=>item,
+    rows=>rows.reduce((sum,x)=>sum+x.size,4096),{preview})
+  assert.equal(plan(['missing']).status,'empty')
+  assert.equal(plan(['0'],true).amount,64096)
+  assert.deepEqual(JSON.parse(data.v),prior)
+  assert.deepEqual(plan(['0']).items,[waiting[0]])
+  const claimed=JSON.parse(data.v)
+  assert.equal(claimed.day,day())
+  assert.equal(claimed.limits,undefined)
+  assert.equal(claimed.short,undefined)
+  assert.deepEqual(plan().items,waiting)
+  assert.equal(JSON.parse(data.v).calls,2)
+  assert.equal(JSON.parse(data.v).tokens,64096+73096)
+})
+
+test('legacy limits never block a client or manual batch, and usage follows the source and local day',async t=>{
+  const {a,b,dir,start,act,state,change}=setup(t)
+  mode(b,'session')
+  seed(b)
+  // Keep the organizer's first scan from admitting unrelated fixture notes.
+  for(const kind of ['profile','decisions','mistakes','progress'])
+    fs.writeFileSync(path.join(a.root,'memory',kind+'.md'),'# '+kind+'\n\n<!-- agent-memory:empty -->\n')
+  fs.writeFileSync(path.join(a.root,previous.ref),previous.summary)
+  const titles=Array.from('甲乙丙丁戊己庚辛壬',x=>'批次校验'+x)
+  for(const title of [...titles,'仅限本项目使用']){
+    fs.appendFileSync(path.join(a.root,'memory','progress.md'),'\n## '+day()+' · '+title+
+      '\n\n【已验证】'+previous.summary+'\n\n来源见[检查记录](../previous.md)。\n')
+  }
+  manageGlobal(dir,describe,{action:'rescan',revision:state().revision})
+  const db=new DatabaseSync(path.join(dir,'.private','global-memory.sqlite'))
+  const high={calls:100,tokens:1000000}
+  try{
+    const store=db.prepare('INSERT OR REPLACE INTO preferences VALUES(?,?)')
+    store.run('queue:'+identity(a),JSON.stringify({...high,day:day(),short:day(),limits:{dailyCalls:1,dailyTokens:4096}}))
+    store.run('queue:'+identity(b),JSON.stringify({...high,day:'2000-01-01',short:day(),limits:{dailyCalls:0}}))
+  }finally{db.close()}
+  const queue=p=>globalWork(p).queue
+  for(const p of [a,b]){
+    assert.equal(queue(p).state,'ready')
+    assert.equal(queue(p).budget,undefined)
+    assert.deepEqual(queue(p).usage,p===a?high:{calls:0,tokens:0})
+  }
+  assert.equal(queue(a).waiting,9)
+  change({action:'requestAssessment'})
+  const preview=p=>previewAssessment(dir,describe,{action:'previewAssessment',project:p.id,revision:state().revision})
+  const plan=preview(a)
+  assert.equal(plan.items.length,8)
+  assert.ok(plan.items.every(x=>x.title.startsWith('批次校验')))
+  assert.deepEqual(queue(a).usage,high)
+  const ticket=/ticket=([a-f0-9-]{36})/.exec(JSON.stringify(start()))[1]
+  const batch=await act({action:'global_claim',ticket})
+  assert.deepEqual(batch.items,plan.items)
+  await assert.rejects(act({action:'global_claim',ticket}))
+  await act({action:'global_release',ticket,token:batch.token})
+  assert.deepEqual(queue(a).usage,{calls:101,tokens:high.tokens+plan.amount})
+  const next=preview(a)
+  const done=await assessNow(dir,describe,{action:'assessNow',project:a.id,revision:next.revision,proof:next.proof},
+    async(_,{items})=>JSON.parse(low(items)).items)
+  assert.equal(done.runResult.summary.low,8)
+  assert.deepEqual(queue(a).usage,{calls:102,tokens:high.tokens+plan.amount+next.amount})
+  const remaining=preview(a).items
+  assert.equal(remaining.length,1)
+  assert.deepEqual([...next.items,...remaining].map(x=>x.title).sort(),titles.sort())
+  assert.deepEqual(preview(b).items.map(x=>x.title),[previous.title])
+  assert.deepEqual(queue(b).usage,{calls:0,tokens:0})
+  assert.equal(snapshot(a).used.calls,0)
 })
 
 for(const actor of ['codex','antigravity'])test(actor+' a confirmed write can be assessed now, with no older queue or foreign project access',async t=>{
@@ -76,11 +138,11 @@ for(const actor of ['codex','antigravity'])test(actor+' a confirmed write can be
   assert.equal(submitted.status,'completed')
   assert.equal(submitted.summary.low,2,JSON.stringify(submitted.items))
   assert.equal(globalWork(a).waiting,backlog)
-  assert.equal(state().queues.find(x=>x.project===a.id).budget.calls,1)
+  assert.equal(state().queues.find(x=>x.project===a.id).usage.calls,1)
   assert.equal(snapshot(a).used.calls,0)
   await assert.rejects(act(request))
   assert.deepEqual((await act({...request,ticket:first.globalAssessment.ticket})).status,'empty')
-  assert.equal(state().queues.find(x=>x.project===a.id).budget.calls,1)
+  assert.equal(state().queues.find(x=>x.project===a.id).usage.calls,1)
 })
 
 test('ended, interrupted and disabled sessions cannot claim a prior write or broaden sharing',async t=>{
@@ -99,14 +161,13 @@ test('ended, interrupted and disabled sessions cannot claim a prior write or bro
   assert.equal(state().queues.find(x=>x.project===a.id).state,'paused')
 })
 
-test('a priority request, reason and separate daily limits survive reloads without mutating notes',async t=>{
+test('a priority request survives release and reloads without mutating notes',async t=>{
   const {a,change,state,start,act}=setup(t)
   seed(a)
   const old=readNotes(a),queue=()=>state().queues.find(x=>x.project===a.id)
   assert.equal(queue().state,'ready')
   assert.ok(queue().oldest)
-  assert.throws(()=>change({action:'assessmentBudget',dailyCalls:0,dailyTokens:10000}))
-  change({action:'assessmentBudget',dailyCalls:1,dailyTokens:40000})
+  assert.throws(()=>change({action:'requestAssessment',dailyCalls:1,dailyTokens:40000}))
   change({action:'requestAssessment'})
   assert.equal(queue().state,'priority')
   assert.equal(queue().requested,true)
@@ -119,10 +180,10 @@ test('a priority request, reason and separate daily limits survive reloads witho
   assert.equal(queue().state,'running')
   assert.ok(queue().expires>Date.now())
   await act({action:'global_release',ticket,token:claim.token})
-  assert.equal(queue().state,'budget')
+  assert.equal(queue().state,'priority')
   assert.equal(queue().waiting,backlog)
   assert.equal(snapshot(a).used.calls,0)
-  assert.equal(queue().budget.calls,1)
+  assert.equal(queue().usage.calls,1)
   assert.equal(queue().requested,true)
   assert.ok(queue().next)
   assert.deepEqual(readNotes(a),old)
@@ -196,17 +257,18 @@ test('on-demand assessment holds no DB lock over inference, rejects stale approv
   assert.doesNotMatch(JSON.stringify(preview),/previous\.md|另一个数据源|other\.md/)
   await assert.rejects(run({...first,proof:'0'.repeat(64)},fail))
   assert.equal(state().revision,first.revision)
-  assert.equal(globalWork(a).queue.budget.calls,0)
+  assert.deepEqual(globalWork(a).queue.usage,{calls:0,tokens:0})
   await assert.rejects(run({...first,endpoint:'x'},fail))
   assert.equal((await run(first,fail)).runResult.status,'unavailable')
+  assert.deepEqual(globalWork(a).queue.usage,{calls:1,tokens:preview.amount})
   await assert.rejects(run(first,fail))
   assert.equal(calls,1)
   const now=ask()
   const done=await run(now,async(_,{items})=>JSON.parse(low(items)).items)
   assert.equal(done.runResult.status,'completed')
   assert.equal(done.runResult.summary.low,1)
-  assert.equal(globalWork(a).queue.budget.calls,2)
-  assert.equal(globalWork(b).queue.budget.calls,0)
+  assert.deepEqual(globalWork(a).queue.usage,{calls:2,tokens:2*preview.amount})
+  assert.deepEqual(globalWork(b).queue.usage,{calls:0,tokens:0})
   assert.equal(globalWork(a).waiting,0)
   assert.ok(globalWork(b).waiting)
 })
@@ -221,7 +283,7 @@ test('model response cannot apply after the project opts out during the on-deman
   })
   assert.equal(done.runResult.status,'unavailable')
   assert.equal(globalWork(a).waiting,1)
-  assert.equal(globalWork(a).queue.budget.calls,1)
+  assert.equal(globalWork(a).queue.usage.calls,1)
   assert.equal(globalWork(a).queue.state,'paused')
 })
 
@@ -233,7 +295,7 @@ test('an unrelated model response releases the lease without rejecting or retryi
   assert.equal(done.runResult.status,'unavailable')
   assert.equal(globalWork(a).waiting,1)
   assert.equal(globalWork(a).queue.state,'ready')
-  assert.equal(globalWork(a).queue.budget.calls,1)
+  assert.equal(globalWork(a).queue.usage.calls,1)
 })
 
 test('CLI accepts final structured output only, never a tool invocation, incomplete reply or legacy auto score',()=>{

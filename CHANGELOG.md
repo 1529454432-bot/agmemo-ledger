@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.0
+
+- Keep restricted findings local when the user allows a project summary. Preserve restrictions through edits, manual recovery and rollback. Keep private material out of automatic recall and sharing.
+- Explain evidence, value and similarity scores. Route conflicting details to review, keep cited material during aging checks and let a verified result qualify even when the turn began as a question.
+- Let supported preferences enter a reversible trial. Track independent confirmations and project categories before widening their reach.
+- Support optional multi-agent routing with explicit recipients, per-project permissions and a separate approval for each delivery.
+- Exercise upgrades from both v0.12.0 and v0.13.0 on Windows and Ubuntu.
+
+- Remove daily limits on shared memory assessment. Keep usage visible and let an explicit all-items request continue in batches of eight within the original project and turn. Local organization limits remain separate.
+- Recognize paired screenshot identifiers and Markdown line breaks during local path redaction. Notify both clients of hard write restrictions at task start. Show bounded reasons and distinguish interruptions without a write from incomplete receipts.
+- Keep eligible project permissions and inheritance rules selected in the skill update and rollback dialog. Review exceptions individually or change the selection in bulk before confirming.
+- Distinguish measured sandbox outcomes and observed interface labels from sharing restrictions and unresolved claims. Recheck the cited evidence and preserve the scope of any suggested summary.
+- Let an authorized client assess fresh notes and waiting work in a single batch. Keep invitations for selected notes limited to those notes.
+- Separate reviewable drafts from optional clues, recognize resolved duplicates, and open a saved assessment problem from its own receipt.
+- Guide first-time users through project selection, file preview, optional client organization and hook checks. Preserve installed defaults and custom files on repair.
+
 ## 0.13.0
 
 - Recognize explicit, scoped preference choices in supported client events. Offer repeated requests for review without enabling them. Include up to two authorized shared preferences in a new session.

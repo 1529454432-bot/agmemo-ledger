@@ -2,10 +2,17 @@
 const $=s=>document.querySelector(s)
 const filters=Array.from(document.querySelectorAll('[data-view]'))
 const cards=$('#cards'),empty=$('#empty'),search=$('#search'),sort=$('#sort'),refresh=$('#refresh')
-const [,credential,globalView,globalId,skillVersion]=/^#([a-f0-9]{64})(?::(?:(global)(?::([a-f0-9]{32}|auto|diagnosis|migration|queue))?|skills:([a-f0-9]{64}|access|add|codex-secondary|gemini-web-delegate|guide_[a-z][a-z0-9-]{1,62})))?$/.exec(location.hash)??[]
+const hubRoute=/^#([a-f0-9]{64})(?::(?:(global)(?::([a-f0-9]{32}|auto|diagnosis(?:-[a-f0-9]{32})?|migration|queue))?|skills:([a-f0-9]{64}|access|add|codex-secondary|gemini-web-delegate|agy-delegate|multi-agent-orchestrator|guide_[a-z][a-z0-9-]{1,62})))?$/
+const [,credential,globalView,globalId,skillVersion]=hubRoute.exec(location.hash)??[]
 const token=credential||sessionStorage.getItem('am')
 if(token)sessionStorage.setItem('am',token)
 history.replaceState(null,'','/')
+// A second manager launch in the same tab can be a fragment-only navigation.
+// Keep the current session and process only a matching authenticated route.
+window.addEventListener('hashchange',()=>{
+  const [,key,,item]=hubRoute.exec(location.hash)??[]
+  if(key===token&&item?.startsWith('diagnosis-'))location.reload()
+})
 const collator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'})
 const states={ready:'可打开',offline:'目录离线',incomplete:'文件待检查'}
 let rows=[],view='all',failed='',busy=false,masked=false,revision=''

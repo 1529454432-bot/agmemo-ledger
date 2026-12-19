@@ -104,3 +104,12 @@
 .org-inspect{margin:15px 0;font-size:14px;color:var(--green)}
 .org-inspect summary{cursor:pointer}
 .org-inspect p{background:#f7f9f5;border-radius:8px;padding:14px;white-space:pre-wrap;line-height:1.7;color:var(--ink)}
+.org-aging-filters{display:flex;flex-wrap:wrap;gap:3px;padding:4px;background:var(--rail);border-radius:10px;align-self:flex-start}
+.org-aging-filters button{padding:7px clamp(8px,1vw,14px);font-size:13px}
+.org-aging-filters [aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #14241a18;font-weight:650}
+.org-advice{font-size:14px;line-height:1.65;margin-top:10px}
+.org-score{margin:12px 0;font-size:13px;color:var(--green)}
+.org-score summary{width:fit-content;cursor:pointer}
+.org-score[open]{background:#f7f9f5;padding:12px;border-radius:8px}
+.org-score .org-muted{margin-top:8px}
+.org-score .org-line b{min-width:32px;text-align:right;font-family:var(--mono)}

@@ -94,26 +94,33 @@ for(const actor of ['codex','antigravity'])test(actor+' can assess independently
   assert.equal(other.globalReviewLink,undefined)
   assert.deepEqual(sharedRecall(b,{query:'Python 导入失败',mode:'keyword'}),[])
   assert.equal(snapshot(a).used.calls,0)
-  assert.equal(info.globalAssessment.queue.budget.calls,1)
+  assert.equal(info.globalAssessment.queue.usage.calls,1)
   await assert.rejects(action(a,submission,actor))
 })
 
-test('an exhausted daily allowance stops new offers but not delivery, even if link creation fails',async t=>{
-  const {a,offer,dir}=setup(t)
-  const describe=p=>({id:p.id,label:p.id,status:'ready'})
-  manageGlobal(dir,describe,{action:'assessmentBudget',project:a.id,dailyCalls:1,dailyTokens:48000,
-    revision:manageGlobal(dir,describe).revision})
+test('a fourth invitation can deliver results without links and later arrivals still get offers',async t=>{
+  const {a,offer}=setup(t)
+  for(let n=1;n<=3;n++){
+    const ticket=ticketOf(offer())
+    const {token}=await action(a,{action:'global_claim',ticket})
+    assert.equal((await action(a,{action:'global_release',ticket,token})).status,'released')
+    await assert.rejects(action(a,{action:'global_claim',ticket}))
+    const {queue}=(await status(a)).globalAssessment
+    assert.equal(queue.state,'ready')
+    assert.equal(queue.usage.calls,n)
+  }
   const ticket=ticketOf(offer())
   const batch=await action(a,{action:'global_claim',ticket})
   const result=await action(a,{action:'global_submit',ticket,token:batch.token,result:evaluations(batch)},'codex',()=>{throw Error()})
   assert.equal(result.status,'completed')
+  assert.equal((await status(a)).globalAssessment.queue.usage.calls,4)
   assert.match(result.items.find(x=>x.status==='auto').globalLocation,/已收录/)
   assert.match(result.items.find(x=>x.status==='review').globalLocation,/待审核/)
   const [title,summary]=['网络连接排查','网络连接超时时先检查代理配置和防火墙规则，再使用本机诊断工具验证。']
   fs.writeFileSync(path.join(a.root,'network.md'),summary)
   assert.equal(append(a,{target:'mistakes',kind:'verified',title,summary,source:'合成依据',ref:'network.md'}).status,'saved')
   assert.ok((await status(a)).globalAssessment.waiting>0)
-  assert.doesNotMatch(offer(),/global_claim/)
+  assert.match(offer(),/global_claim/)
 })
 
 test('global invitations require opt-in and the same project, actor, turn and exact fields',async t=>{
@@ -138,6 +145,8 @@ test('global invitations require opt-in and the same project, actor, turn and ex
 
 test('one turn can receive both tasks, and each lease only works in its own queue',async t=>{
   const {a,offer}=setup(t)
+  const limits={dailyCalls:1}
+  settings(a,limits,settings(a,limits).confirm)
   schedule(a,'queue')
   const text=offer(),ticket=ticketOf(text)
   assert.match(text,/action=claim/)
@@ -151,5 +160,14 @@ test('one turn can receive both tasks, and each lease only works in its own queu
   assert.equal(released.status,'released')
   assert.equal((await action(a,{action:'submit',ticket,token:local.token,result:'{"items":[]}'})).status,'completed')
   assert.equal(snapshot(a).used.calls,1)
-  assert.equal((await status(a)).globalAssessment.queue.budget.calls,1)
+  assert.equal((await status(a)).globalAssessment.queue.usage.calls,1)
+  assert.equal(schedule(a,'deep').status,'budget')
+  const next=offer()
+  assert.doesNotMatch(next,/action=claim/)
+  assert.match(next,/action=global_claim/)
+  const nextTicket=ticketOf(next)
+  const {token}=await action(a,{action:'global_claim',ticket:nextTicket})
+  await action(a,{action:'global_release',ticket:nextTicket,token})
+  assert.equal(snapshot(a).used.calls,1)
+  assert.equal((await status(a)).globalAssessment.queue.usage.calls,2)
 })

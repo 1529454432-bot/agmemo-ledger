@@ -125,7 +125,11 @@ test('an unrelated question notice never grants scope, and a real opt-out or an 
   assert.equal(analyze(choice('不要记录。',text).replace('不要记录','\\u4e0d\\u8981\\u8bb0\\u5f55')).code,'NO_WRITE')
   assert.equal(analyze(text).code,'NO_WRITE')
   f.start()
-  select(f,choice('请不要记录。',text))
+  const optOut=choice('请不要记录。',text)
+  const notice=select(f,optOut).hookSpecificOutput.additionalContext
+  assert.match(notice,/AM_NO_WRITE.*不要调用 memory_record/)
+  assert.doesNotMatch(notice,/图例|questionItemId|candidates/)
+  assert.deepEqual(select(f,optOut),{})
   assert.match(JSON.stringify(f.before({candidates:[result]})),/AM_NO_WRITE/)
 })
 test('a second unrelated question preserves the selection, a changed selection invalidates the old preview',t=>{

@@ -4,13 +4,13 @@ import {projects,selectProject,validateCwd,hash} from './lib/base.mjs'
 import {context,render,search} from './lib/search.mjs'
 import {status} from './lib/store.mjs'
 import {stdinText} from './lib/service.mjs'
-import {policy,infer,instruction,writer,classification} from './lib/policy.mjs'
+import {policy,infer,instruction,writer,classification,inputBlockGuide} from './lib/policy.mjs'
 import {update,bump} from './lib/turns.mjs'
-import {deny} from './lib/rejections.mjs'
+import {deny,isInputBlock} from './lib/rejections.mjs'
 import {checkEvent} from './lib/writeback.mjs'
 import {beginOutcome,blockTurn,observeTool,interrupt,closeReview,deferredGuide,completionGuide,cacheResult,taskContext} from './lib/outcomes.mjs'
 import {discover} from './lib/setup.mjs'
-import {beginRecent,endRecent,finishDrafts,recall} from './lib/recent.mjs'
+import {beginRecent,endRecent,finishDrafts,recall,pauseDirections} from './lib/recent.mjs'
 import {invitation,endActivity,assessmentReminder,assessmentIntent} from './lib/session.mjs'
 import {releaseReminder} from './lib/skills.mjs'
 import {isChoiceMessage,preferenceAnswers,preferenceBinding,preferenceGuide} from './lib/preference-choice.mjs'
@@ -60,7 +60,7 @@ async function handle(input,values){
     return contextResponse(event,body)
   }
   if(event==='Interrupt'){
-    const id=edit(s=>{if(s.sig===sig&&!s.ended){interrupt(s);return s.outcome?.id}})
+    const id=edit(s=>{if(s.sig===sig&&!s.ended){interrupt(s,true);return s.outcome?.id}})
     finishDrafts(p,id)
     endRecent(p,'codex',sid,sig,null)
     return {}
@@ -100,17 +100,26 @@ async function handle(input,values){
   const info=await infer(policy(input.prompt,p.category,p.admission),p)
   const {query}=info
   const restriction=input.permission_mode==='plan'?'READ_ONLY':info.code||info.choiceIssue||null
-  const cacheBlocked=['READ_ONLY','NO_WRITE','OPERATION_LIMIT','INPUT_LIMIT','MISSING_INPUT','SENSITIVE_INPUT'].includes(restriction)
+  const cacheBlocked=isInputBlock(restriction)
   if(sig&&isChoiceMessage(input.prompt)){
     const picks=preferenceAnswers(input.prompt,{unrelated:null})
+    let discard
     const guide=edit(s=>{
-      if(s.sig!==sig||s.ended||s.failed||s.held||!s.outcome||s.outcome.blocked||s.cacheBlocked)return ''
+      if(s.sig!==sig||s.ended||!s.outcome||s.outcome.blocked)return ''
+      if(cacheBlocked||info.privacy)discard=s.outcome.id
       if(cacheBlocked){
         s.cacheBlocked=true
         s.restriction=restriction
-        blockTurn(s,restriction)
-        return ''
+        blockTurn(s,restriction,info.inputReason)
+        return inputBlockGuide(restriction,info.inputReason)
       }
+      if(info.privacy){
+        s.privacy={...s.privacy,...info.privacy}
+        s.cacheBlocked=true
+        s.organizer=null
+        delete s.fresh
+      }
+      if(s.failed||s.held||s.cacheBlocked)return ''
       if(!picks||s.restriction||s.choiceIssue||s.readOnly||!s.outcome.canAssess)return ''
       const seen=s.preferenceReplies??=[]
       if(!picks.length||s.pending||s.inspect||s.expected){
@@ -126,36 +135,47 @@ async function handle(input,values){
       s.preferences=[...previous,...picks.map(preferenceBinding)]
       return chosenPreferenceGuide(p,s,picks)
     })
+    if(discard){
+      endRecent(p,'codex',sid,sig,null)
+      finishDrafts(p,discard)
+    }
     return guide?contextResponse(event,'',guide):{}
   }
-  let deferred=false,task
+  let deferred=false,task,silent=false
   const canCache=edit(s=>{
     if(sig&&s.sig===sig){
-      if(restriction&&!['QUESTION','NO_TASK'].includes(restriction)){
+      // A later prompt may tighten the same turn, never reopen it or
+      // reissue a write invitation after the assistant saw the restriction.
+      silent=s.ended||!!s.outcome?.blocked
+      if(!silent&&restriction&&!['QUESTION','NO_TASK'].includes(restriction)){
         s.restriction=restriction
-        blockTurn(s,restriction)
+        blockTurn(s,restriction,info.inputReason)
       }
-      s.cacheBlocked ||= cacheBlocked
+      if(info.privacy)s.privacy={...s.privacy,...info.privacy}
+      s.cacheBlocked ||= cacheBlocked||!!s.privacy
       task=taskContext(s)
       return !s.cacheBlocked&&!s.ended
     }
     s.round=(s.round??0)+1
     s.startCounts=Object.fromEntries(['attempts','previews','saves','rejected'].map(k=>[k,s[k]??0]))
     deferred=beginOutcome(p,s,restriction?{...info,code:restriction}:info,'codex')
-    Object.assign(s,{sig,organizer:null,cacheBlocked})
+    Object.assign(s,{sig,organizer:null,cacheBlocked:cacheBlocked||!!s.privacy})
     task=taskContext(s)
     if(query)bump(s,'lookups')
-    return !cacheBlocked
+    return !s.cacheBlocked
   })
   let recent='',notice=''
   try{
-    if(!cacheBlocked&&!info.pathRedacted)recent=recall(p,input.prompt,{client:'codex',sid,context:task??null})
+    if(canCache)pauseDirections(p,input.prompt,info)
+    if(canCache&&!info.pathRedacted)recent=recall(p,input.prompt,{client:'codex',sid,context:task??null})
     notice=beginRecent(p,'codex',sid,sig,canCache?input.prompt:null,Date.now(),task)||''
   }catch{}
-  const hint=cacheBlocked?'':(await import('./lib/skills.mjs')).skillHint(p,input.prompt)
+  const hint=info.privacy&&!restriction&&!info.readOnly?'本轮仅可核对并保存本项目结论，不缓存原文，不共享或向外部服务发送材料。不得委派。\n':!canCache?'':(await import('./lib/skills.mjs')).skillHint(p,input.prompt)
   const request=canCache&&!cacheBlocked?assessmentIntent(input.prompt,info):''
-  if(!query&&!recent&&!deferred&&!hint&&!request&&!notice)return {}
-  const guide=notice+hint+(deferred&&canCache?deferredGuide:'')+((info.durable||info.researchResult)&&!restriction?guidance(p)+(preferenceGuide(info.preferences)||classification(input.prompt,info))+'\n':'')+
+  const findings=canCache&&(deferred||info.potential&&['QUESTION','NO_TASK'].includes(restriction))
+  const blocked=sig&&canCache===false&&inputBlockGuide(restriction,info.inputReason)
+  if(!query&&!recent&&!findings&&!hint&&!request&&!notice&&!blocked)return {}
+  const guide=silent?'':blocked||notice+hint+(findings?deferredGuide:'')+((info.durable||info.researchResult)&&!restriction?guidance(p)+(preferenceGuide(info.preferences)||classification(input.prompt,info))+'\n':'')+
     (canCache&&(request||!restriction&&!info.readOnly)?invitation(p,'codex',sig,edit,request):'')
   const result=query?await search(p,{query,limit:4,automatic:true}):{hits:[]}
   const found=result.hits.length||result.shared?.length

@@ -2,8 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import {runInNewContext} from 'node:vm'
 import {fixture,client} from './helpers.mjs'
-import {receipt} from '../lib/turns.mjs'
+import {pair,result} from './batch-client.mjs'
+import {receipt,recentReports,update} from '../lib/turns.mjs'
+import {writebackStatus} from '../lib/writeback-admin.mjs'
+import {explain} from '../lib/rejections.mjs'
+import {insights} from '../lib/quality.mjs'
 
 const fault={kind:'verified',title:'空序列截断问题',target:'mistakes',ref:'proof.md',source:'对照样例',
   summary:'复现空序列输入后列表截断，定位到末行的错误判断。'}
@@ -26,6 +31,119 @@ function user(t){
   const pre=tool_input=>hook('PreToolUse',{tool_name:'mcp__agent_memory__memory_record',tool_input,tool_use_id:'try'})
   return {...f,file,start,stop,missed,pre}
 }
+
+test('recent activity distinguishes an empty Codex interruption from open, superseded and uncertain turns',t=>{
+  const {a,b,start,hook,before}=pair(t,'codex')
+  start()
+  const first=recentReports(a)[0]
+  assert.equal(first.activity,'open')
+  hook('Interrupt')
+  const [closed]=recentReports(a)
+  assert.equal(closed.id,first.id)
+  assert.deepEqual([closed.activity,closed.status,closed.closed,closed.items,closed.samples],['interrupted','unknown',true,[],[]])
+  assert.equal(receipt(a).outcome.activity,'interrupted')
+  assert.equal(writebackStatus(a).insights.unknown,1)
+  assert.deepEqual(recentReports(b),[])
+
+  start()
+  const second=recentReports(a)[0]
+  assert.equal(second.activity,'open')
+  assert.equal(recentReports(a).find(r=>r.id===first.id).activity,'interrupted')
+  start()
+  assert.equal(recentReports(a).find(r=>r.id===second.id).activity,undefined)
+  hook('Stop',{error:true})
+  assert.equal(recentReports(a)[0].activity,undefined)
+  start()
+  hook('Interrupt')
+  assert.equal(recentReports(a)[0].activity,'interrupted')
+  // Old data has no explicit marker. Stop counters span the session and
+  // cannot distinguish an earlier Stop from a current error.
+  update(a,'codex:sandbox',s=>{delete s.outcome.interrupted})
+  assert.equal(recentReports(a)[0].activity,undefined)
+  start(undefined,'legacy')
+  hook('Interrupt')
+  update(a,'codex:legacy',s=>{delete s.outcome.interrupted})
+  assert.equal(recentReports(a)[0].activity,'interrupted')
+  assert.equal(receipt(a).outcome.activity,undefined)
+
+  start(undefined,'preview')
+  assert.deepEqual(before(result),{})
+  assert.equal(recentReports(a)[0].activity,undefined)
+  hook('Interrupt')
+  assert.equal(recentReports(a)[0].activity,undefined)
+
+  start(undefined,'uncertain')
+  const live=recentReports(a)[0]
+  for(const [key,value] of Object.entries({pending:{},inspect:{},attempts:1,lastPreAt:live.at,startCounts:null})){
+    const previous=update(a,'codex:uncertain',s=>{const prev=s[key];s[key]=value;return prev})
+    assert.equal(recentReports(a)[0].activity,undefined)
+    update(a,'codex:uncertain',s=>{s[key]=previous})
+  }
+  assert.equal(recentReports(a)[0].activity,'open')
+})
+
+// Exercise the browser script's rendering and filter callbacks with a
+// minimal DOM. Health checks never reach the network in this fixture.
+function receiptView(w){
+  const noop=()=>{}
+  const el=(tagName,cls,...childNodes)=>({tagName,cls,childNodes,classList:{add:noop,remove:noop},setAttribute:noop,
+    append(...kids){childNodes.push(...kids)},prepend(...kids){childNodes.unshift(...kids)},
+    replaceChildren(...kids){childNodes.splice(0,childNodes.length,...kids)},
+    get text(){return childNodes.map(x=>x?.text??x).join(' ')}})
+  const workspace=el('main'),search={}
+  const data={writeback:w,recent:[],versions:[],receipt:{},cache:{mode:'strict'}}
+  const script=fs.readFileSync(new URL('../ui/writeback.js',import.meta.url),'utf8')
+  const panel=runInNewContext(script+'\n;writebackPanel',{el,data,search,group:'',nav:workspace,document:{body:workspace,querySelector:noop},
+    $:()=>workspace,render:()=>panel.render(),stamp:String,button:text=>el('button','',text),empty:text=>el('p','',text),
+    Option:class{},categories:{},modes:{},clients:{codex:'Codex'},kinds:{},projectRoute:'',secret:'',fetch:async()=>({ok:false}),
+    diagnostics:noop,settings:noop,categorySettings:noop})
+  const nodes=node=>[node,...node.childNodes.filter(c=>c?.childNodes).flatMap(nodes)]
+  panel.open('trends')
+  const trends=workspace.text
+  return (filter='',query='',id=null)=>{
+    panel.open('all',id)
+    const select=nodes(workspace).find(n=>n.tagName==='select')
+    search.value=query
+    select.value=filter
+    select.onchange()
+    const rows=nodes(workspace).filter(n=>n.cls==='wb-event org-box')
+    return {text:workspace.text,trends,ids:rows.map(n=>n.id.slice('diagnosis-'.length)),card:id=>rows.find(n=>n.id==='diagnosis-'+id).text}
+  }
+}
+
+test('receipt labels, groups and search separate interruptions, unfinished turns, failures and input limits',t=>{
+  const {a}=fixture(t)
+  const w=writebackStatus(a)
+  const base={client:'codex',status:'unknown',closed:true,items:[],at:Date.now()}
+  w.recent=[
+    {id:'paused',activity:'interrupted'},{id:'active',closed:false,activity:'open'},{id:'uncertain'},
+    {id:'error',activity:'interrupted',failures:[{stage:'preview',help:explain('TOOL_ERROR')}]},
+    {id:'private',status:'blocked',inputBlocked:'SENSITIVE_INPUT',help:explain('SENSITIVE_INPUT',undefined,undefined,undefined,'contact')},
+    {id:'restricted',status:'blocked',inputBlocked:'NO_WRITE',help:explain('NO_WRITE')},
+    {id:'refused',status:'blocked',inputBlocked:'NO_WRITE',refusal:'READ_ONLY',refusalStage:'preview',help:explain('READ_ONLY')}
+  ].map(r=>({...base,...r}))
+  w.insights=insights(w.recent)
+  const view=receiptView(w),all=view()
+  assert.match(all.trends,/1 轮中断且无写回记录 · 2 轮回执不完整/)
+  assert.match(all.text,/中断且无写回记录 · 1 条/)
+  assert.match(all.text,/回执不完整 · 1 条/)
+  assert.match(all.card('paused'),/中断/)
+  assert.match(all.card('active'),/任务可能仍在进行/)
+  assert.match(all.card('error'),/AM_TOOL_ERROR/)
+  assert.match(all.card('private'),/输入检查 · AM_SENSITIVE_INPUT/)
+  assert.match(all.card('private'),/疑似联系方式/)
+  assert.match(all.card('restricted'),/输入检查 · AM_NO_WRITE/)
+  assert.match(all.card('refused'),/预览 · AM_READ_ONLY/)
+  assert.doesNotMatch(all.card('refused'),/输入检查/)
+  assert.deepEqual(view('interrupted').ids,['paused'])
+  assert.deepEqual(view('open').ids,['active'])
+  assert.deepEqual(view('unknown').ids,['uncertain','error'])
+  assert.deepEqual(view('','回执不完整').ids,['uncertain','error'])
+  assert.deepEqual(view('','无写回记录').ids,['paused'])
+  assert.deepEqual(view('','AM_SENSITIVE_INPUT').ids,['private'])
+  assert.doesNotMatch(view('','','paused').card('paused'),/回执不完整/)
+  assert.match(view('','','uncertain').card('uncertain'),/回执不完整，无需判断/)
+})
 
 test('weak association creates a warning while empty and unsafe references remain blocked',t=>{
   const {a,file,start,stop,pre}=user(t)

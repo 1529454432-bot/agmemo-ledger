@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fixture,init,rpc,req,sample} from './helpers.mjs'
+import {pair} from './batch-client.mjs'
+import {cacheAction,history} from '../lib/recent.mjs'
+import {receipt} from '../lib/turns.mjs'
 
 test('MCP handshake, ping, five tools, scoped query and cross-project denial',t=>{
   const {run,b}=fixture(t)
@@ -57,4 +60,43 @@ test('SessionStart loads only goal and progress. Prompt is ephemeral, scoped and
       if(fs.statSync(f).isFile())assert.ok(!fs.readFileSync(f).includes('SAMPLE_SENTINEL'))
     }
   }
+})
+
+for(const actor of ['codex','antigravity'])test(actor+' advises the assistant once on hard input restrictions without triggering a write or caching the turn',t=>{
+  const f=pair(t,actor)
+  const codex=actor==='codex'
+  const submit=codex?'UserPromptSubmit':'PreInvocation'
+  cacheAction(f.a,'mode',{mode:'standard',apply:true})
+  f.hook('SessionStart')
+  for(const [text,code] of [
+    ['请记住 token=SAMPLE_SENTINEL','SENSITIVE_INPUT'],
+    ['核对图例，不要记录。','NO_WRITE'],
+    ['核对图例，不要修改文件。','OPERATION_LIMIT'],
+    ['只读检查图例。','READ_ONLY'],
+    ['','MISSING_INPUT'],
+    ['x'.repeat(64001),'INPUT_LIMIT']
+  ]){
+    const output=f.start(text)
+    const guide=codex?output.hookSpecificOutput?.additionalContext:output.injectSteps?.at(-1).systemMessage.systemMessage
+    assert.ok(guide?.includes('[AM_'+code+']'),code)
+    assert.match(guide,/本轮禁止写回.*不要调用 memory_record.*不重试.*无需向用户/)
+    if(code==='SENSITIVE_INPUT')assert.match(guide,/凭据/)
+    assert.doesNotMatch(JSON.stringify(output),/SAMPLE_SENTINEL|图例|xxxxx|candidates|memory_organize|reviewLink|diagnosticsLink|补录/)
+    assert.doesNotMatch(JSON.stringify(f.hook(submit,{invocationNum:1})),/memory_record|AM_|candidates/)
+    assert.deepEqual(f.stop(),{})
+    const r=receipt(f.a)
+    assert.equal(r.outcome.status,'blocked')
+    assert.equal(r.outcome.inputBlocked,code)
+    assert.deepEqual(r.outcome.items,[])
+    assert.deepEqual(r.currentTurn,{recordAttempts:0,previews:0,saves:0,rejected:0,unreported:0})
+  }
+  assert.deepEqual(history(f.a),[])
+  const plan=f.hook(submit,codex?{turn_id:'plan',permission_mode:'plan',prompt:'我决定采用护甲。'}:
+    {permissionMode:'plan',lastUserInput:'我决定采用护甲。'})
+  assert.match(JSON.stringify(plan),/AM_READ_ONLY/)
+  assert.match(JSON.stringify(plan),/补给恢复生命/)
+  assert.doesNotMatch(JSON.stringify(plan),/candidates|memory_organize/)
+  assert.deepEqual(f.start('什么是云层？'),{})
+  assert.match(JSON.stringify(f.start('为什么边框出现故障？')),/可验证成果/)
+  assert.match(JSON.stringify(f.start('继续')),/可验证成果/)
 })

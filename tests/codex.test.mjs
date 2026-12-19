@@ -177,6 +177,17 @@ test('plan mode on a tool event, read-only guidance or a negative turn cannot gr
   start('地图方案先评估一下，先别做。')
   assert.deepEqual(stop({last_assistant_message:'已修复并测试通过。'}),{})
 })
+test('a same-turn opt-out suppresses later write instructions until the next Codex turn',t=>{
+  const {start,hook,pre,stop}=codex(t)
+  start('请检查图例。')
+  const submit=prompt=>hook('UserPromptSubmit',{prompt})
+  assert.match(submit('请不要记录。').hookSpecificOutput.additionalContext,/AM_NO_WRITE/)
+  assert.deepEqual(submit('为什么边框出现异常？'),{})
+  assert.doesNotMatch(JSON.stringify(submit(durable)),/memory_record|candidates/)
+  denied(pre(),'NO_WRITE')
+  assert.deepEqual(stop(),{})
+  assert.match(start().hookSpecificOutput.additionalContext,/candidates/)
+})
 const finding={target:'progress',kind:'verified',title:'奇数求和的校验',source:'求和对照表',ref:'check.md',
   summary:'逐项复算前四个奇数之和，得到十六，与项数的平方一致。'}
 test('Codex research question can preview and save a verified finding once, scoped to the selected project',t=>{

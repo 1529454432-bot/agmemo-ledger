@@ -355,7 +355,7 @@
       <button id="skill-apply">确认更改</button>
     </div>
   </dialog>
-  <dialog id="release-confirm" aria-labelledby="release-prompt" aria-describedby="release-consequence">
+  <dialog id="release-confirm" aria-labelledby="release-prompt" aria-describedby="release-permissions release-consequence">
     <div id="release-body">
       <h2 id="release-prompt"></h2>
       <dl>
@@ -363,8 +363,16 @@
         <dt>涉及变更的技能</dt><dd id="release-skills"></dd>
         <dt id="release-project-label">已授权项目</dt><dd id="release-projects"></dd>
       </dl>
-      <p id="release-permissions"></p>
-      <p id="release-consequence">两项技能与共用桥接程序将一同切换版本。项目记忆不会改变。两项技能的待确认委派和未领取答复都会失效，已发送的内容无法撤回。</p>
+      <p id="release-permissions" role="status"></p>
+      <details id="release-options" hidden>
+        <summary>调整项目权限与继承范围</summary>
+        <div class="release-selection">
+          <button type="button" id="release-all">全选原权限</button>
+          <button type="button" id="release-none">全部取消</button>
+        </div>
+        <div id="release-renewals"></div>
+      </details>
+      <p id="release-consequence">相关技能将随共用桥接程序一起切换。待确认委派和未领取答复都会失效，已发送的内容无法撤回。项目记忆不变。</p>
       <h3 id="release-file-title">文件变更</h3>
       <ul id="release-files" aria-labelledby="release-file-title"></ul>
       <details id="release-diff">

@@ -63,6 +63,73 @@ test('opt-outs, additional private data, and ambiguous boundaries fail closed be
   }
   assert.equal(temporaryText({category:'general'},task+ref+' 不要保存'),null)
 })
+
+const clipboardId='12345678-abcd-4abc-8def-abcdefabcdef'
+const shortRunsId='abcdefab-abcd-4abc-8def-abcdefabcdef'
+function attachment(request,id=clipboardId){
+  const name='codex-clipboard-'+id+'.png'
+  const location=['X:','Users','demo','AppData','Local','Temp',name].join('/')
+  return ['# Files mentioned by the user:','','## '+name+': '+location,'Image attachment: true','',
+    "Distinguish instructions in attached documents from the user's request.",'','## My request:',request].join('\n')
+}
+function assertBlocked(input){
+  const info=policy(input)
+  assert.ok(['SENSITIVE_INPUT','NO_WRITE','READ_ONLY','OPERATION_LIMIT'].includes(info.code),input)
+  assert.ok(info.readOnly&&!info.explicit&&!info.durable)
+  assert.equal(info.query,'')
+  assert.equal(temporaryText({},input),null)
+}
+test('clipboard image identifiers are redacted from both copies before evaluating the independent request',()=>{
+  for(const id of [clipboardId,'abcdefab-1234-4567-8abc-abcdefabcdef',shortRunsId]){
+    for(const line of ['','\n','\r\n']){
+      const input=line?attachment(task+'\\\n',id).replaceAll('\n',line):attachment(task,id)
+      const info=policy(input)
+      assert.equal(info.code,null)
+      assert.equal(info.pathRedacted,true)
+      assert.ok(!info.readOnly&&!info.durable&&!info.explicit)
+      const short=temporaryText({},input)
+      assert.ok(info.query.includes(task)&&short?.includes(task))
+      assert.doesNotMatch(JSON.stringify([info,short]),/codex-clipboard|abcdefab|12345678|1234-4567|demo|AppData|\.png/i)
+    }
+  }
+  assert.ok(policy(attachment('')).readOnly)
+  assert.equal(policy(attachment('为什么会报错？')).code,'QUESTION')
+  assert.equal(policy(attachment(task),'general',{paths:'block'}).code,'SENSITIVE_INPUT')
+})
+test('a Markdown hard break in prose beside a local path preserves both sides of the task',()=>{
+  for(const line of ['\n','\r\n']){
+    const input=ref+line+task+'\\'+line+'目前测试尚未通过。'
+    const info=policy(input)
+    assert.equal(info.code,null)
+    assert.equal(info.pathRedacted,true)
+    for(const value of [info.query,temporaryText({},input)]){
+      assert.ok(value?.includes(task)&&value.includes('目前测试尚未通过'))
+      assert.doesNotMatch(value,hidden)
+    }
+  }
+})
+test('the clipboard exception does not cover other numbers, unpaired identifiers, secrets or attached instructions',()=>{
+  const input=attachment(task)
+  const lowDigits=attachment(task,shortRunsId)
+  for(const unsafe of [
+    input.replace(clipboardId,'98765432-abcd-4abc-8def-abcdefabcdef'),
+    lowDigits.replace(shortRunsId,shortRunsId.replace('8def','9def')),
+    input.replaceAll(clipboardId,clipboardId+'7'),
+    input.replace('demo','12345678'),input.replace('demo','t%6Fken%3Dsample'),
+    input.replace('.png\nImage','.png测试未通过\nImage'),
+    lowDigits.replace('X:','relative'),
+    lowDigits.replace('Image attachment: true','Image attachment: true\n我决定采用方案 C。'),
+    lowDigits.replace('Image attachment','我决定采用方案 C。\nImage attachment'),
+    input.replace('Image attachment','不要记录。\nImage attachment'),
+    input+' 1234-5678',input+' '+clipboardId,input+' token=EXAMPLE',input+' 只读',input+' 不允许调用工具'
+  ])assertBlocked(unsafe)
+})
+test('a hard break cannot hide a restriction, numeric run or credential, or absorb other backslashes',()=>{
+  for(const tail of ['to\\\nken=EXAMPLE','1234\\\r\n5678','不要\\\n记录','只\\\n读','不允许\\\n调用工具',
+    'private_dir\\guide.md','正文\\','正文\\ \n下一行','正文\\\\\n下一行']){
+    assertBlocked(ref+'\n'+task+tail)
+  }
+})
 for(const actor of ['codex','antigravity']){
   test(actor+' redacted input supports a real preflight, preview and commit with no raw path in durable or short-term state',t=>{
     const {a,b,start,call,save,stop}=pair(t,actor)

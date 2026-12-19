@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import {runInNewContext} from 'node:vm'
+import {projectCategory,initialize} from '../lib/setup.mjs'
 import {fixture} from './helpers.mjs'
 import {reviewLauncher} from '../lib/manager.mjs'
 import {checkConsult,countConsult,manageSkills,projectSkills,registerSkills,skillUpdate} from '../lib/skills.mjs'
@@ -42,6 +44,112 @@ function setup(t){
   }
   return {a,b,dir,root,put,view,apply,policy,grant,update,worker,text,initial:preview.version}
 }
+
+// Exercise the same preselection and request fields as the release dialog.
+// The full hub still validates each submitted grant against the live registry.
+const ui=fs.readFileSync(new URL('../ui/skills.js',import.meta.url),'utf8')
+function dialog(state,target=state.releases.development){
+  const {skillRenewals}=runInNewContext(ui+'\n;({skillRenewals})',{document:{createElement:()=>({})}})
+  const rows=skillRenewals(state,target)
+  const selection=()=>JSON.parse(JSON.stringify({
+    reauthorize:rows.filter(x=>x.box.checked&&x.grant).map(x=>x.grant),
+    inherit:rows.filter(x=>x.box.checked&&x.inherit).map(x=>x.inherit)
+  }))
+  return {rows,selection}
+}
+test('a reviewed switch defaults to existing levels, exceptions and future rules on update and rollback',t=>{
+  const {a,b,dir,grant,view,apply,put,initial,update}=setup(t)
+  const defaults=(skill,access,excluded=[])=>apply({action:'scope',mode:'all',access,skill,excluded,category:''})
+  defaults(gpt,'consult')
+  defaults(gemini,'guide',[b.id])
+  grant(b,gpt,'guide')
+  const epoch=checkConsult(a,gpt).epoch
+  put('run_bridge.py','# next')
+  const state=view(),{rows,selection}=dialog(state)
+  assert.equal(rows.length,5)
+  assert.ok(rows.every(r=>r.box.checked&&r.box.autocomplete==='off'))
+  assert.deepEqual(selection(),{reauthorize:[
+    {project:a.id,skill:gpt,access:'consult'},{project:a.id,skill:gemini,access:'guide'},
+    {project:b.id,skill:gpt,access:'guide'}],inherit:[gpt,gemini]})
+  assert.equal(view().revision,state.revision)
+  const switched=apply({action:'update',version:state.releases.development.id,...selection()},state)
+  assert.throws(()=>checkConsult(a,gpt,epoch))
+  assert.equal(projectSkills(b,gpt).access,'guide')
+  assert.deepEqual(projectSkills(b).skills.map(s=>s.id),[gpt])
+  assert.deepEqual(switched.projects.find(p=>p.id===b.id).excluded,[gemini])
+  assert.throws(()=>update(state,selection().reauthorize))
+  const back=dialog(switched,switched.releases.history.find(r=>r.id===initial))
+  assert.deepEqual(back.selection(),selection())
+  back.rows.find(r=>r.grant?.project===b.id).box.checked=false
+  back.rows.find(r=>r.inherit===gemini).box.checked=false
+  apply({action:'rollback',version:initial,...back.selection()},switched)
+  assert.deepEqual(projectSkills(b).skills,[])
+  assert.equal(projectSkills(a,gemini).access,'guide')
+  const folder=path.join(dir,'..','next')
+  fs.mkdirSync(folder)
+  initialize('next',folder,dir)
+  assert.deepEqual(view().projects.find(r=>r.id==='next').access,{[gpt]:'consult',[gemini]:'off'})
+  put('run_bridge.py','# later')
+  const again=dialog(view()).selection()
+  assert.deepEqual(again.inherit,[gpt])
+  assert.ok(!again.reauthorize.some(r=>r.project===b.id))
+})
+
+test('stable updates retain category rules without activating nonmatching projects or restoring exclusions',t=>{
+  const {a,b,view,put,apply}=setup(t)
+  apply({action:'scope',skill:gpt,mode:'category',category:'research',access:'consult',excluded:[b.id]})
+  put('run_bridge.py','# changed')
+  const state=view(),{selection}=dialog(state)
+  assert.deepEqual(selection(),{reauthorize:[],inherit:[gpt]})
+  apply({action:'update',version:state.releases.development.id,...selection()},state)
+  for(const p of [a,b]){
+    assert.deepEqual(projectSkills(p).skills,[])
+    projectCategory(p,'research',{apply:true})
+  }
+  assert.equal(projectSkills(a,gpt).access,'consult')
+  assert.deepEqual(projectSkills(b).skills,[])
+  projectCategory(a,'general',{apply:true})
+  assert.deepEqual(projectSkills(a).skills,[])
+})
+
+test('a paused category grant stays paused through a nonmatching category and a later release',t=>{
+  const {a,view,put,apply}=setup(t)
+  projectCategory(a,'research',{apply:true})
+  apply({action:'scope',skill:gpt,mode:'category',category:'research',access:'consult',excluded:[]})
+  put('run_bridge.py','# first switch')
+  const first=view()
+  apply({action:'update',version:first.releases.development.id,inherit:[gpt]},first)
+  assert.deepEqual(projectSkills(a).skills,[])
+  projectCategory(a,'general',{apply:true})
+  put('run_bridge.py','# second switch')
+  const second=view()
+  apply({action:'update',version:second.releases.development.id,...dialog(second).selection()},second)
+  projectCategory(a,'research',{apply:true})
+  assert.deepEqual(projectSkills(a).skills,[])
+  assert.ok(view().projects.find(p=>p.id===a.id).suspended.includes(gpt))
+})
+
+test('plain edits, invalid releases, excluded or unavailable skills never get new renewal choices',t=>{
+  const {a,b,grant,view,put,apply}=setup(t)
+  grant(a,gpt,'guide')
+  grant(b,gemini,'consult')
+  put(guide(gpt),markdown(gpt,'示例说明','普通文字'))
+  assert.equal(dialog(view()).rows.length,0)
+  put(guide(gemini),markdown(gemini).replace('description:', 'permissions: files\ndescription:'))
+  const state=view(),target=state.releases.development
+  assert.deepEqual(dialog(state).selection(),{reauthorize:[{project:b.id,skill:gemini,access:'consult'}],inherit:[]})
+  assert.equal(dialog(state,{...target,validation:{passed:false}}).rows.length,0)
+  assert.equal(dialog(state,{...target,removedSkills:[gemini]}).rows.length,0)
+  const row=state.projects.find(p=>p.id===b.id)
+  row.status='offline'
+  assert.equal(dialog(state).rows.length,0)
+  row.status='ready'
+  row.suspended.push(gemini)
+  assert.equal(dialog(state).rows.length,0)
+  apply({action:'update',version:target.id})
+  assert.equal(projectSkills(a,gpt).access,'guide')
+  assert.deepEqual(projectSkills(b).skills,[])
+})
 
 test('a skill update jump is bound to the reviewed source version and cannot publish or renew a grant',async t=>{
   const {a,b,put,initial,worker,text,view}=setup(t)

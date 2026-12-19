@@ -1,0 +1,5 @@
+AgentMemory 需要带有 SQLite 的 Node.js 24 或更高版本。
+请从 https://nodejs.org/ 安装后重新打开。项目文件未更改。
+
+Install Node.js 24 or newer with SQLite from https://nodejs.org/ and reopen
+AgentMemory. No project files have been changed.

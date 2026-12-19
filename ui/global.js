@@ -22,7 +22,7 @@ function createGlobalPanel(){
   const policies={all:'全局记忆',category:'同类共享',selected:'指定项目',none:'暂停共享'}
   const categories={
     pending:['暂无待审核记忆','展开「逐条诊断」可查看各条记忆的评估结果和原因。'],
-    reserve:['暂无备选记忆','50–69 分的记忆可在这里核对后单独收录。'],
+    reserve:['暂无备选记忆','这里保留等待客户端评分的初筛建议和 50–69 分的备选。无需逐项处理。'],
     entries:['还没有收录记忆','在「待审核」中核对内容，选择可以使用它的项目后确认收录。'],
     ignored:['没有忽略的候选','忽略后，候选可以在这里恢复，项目原文不会改变。']
   }
@@ -31,7 +31,8 @@ function createGlobalPanel(){
     kind.add(new Option(text,id))
   }
   let data,selected,tab='pending',pending=false,serial=0,onlyAuto=false,policyFilter='',undo,readAt
-  let exclusions=new Set(),manual=new Set(),via
+  let exclusions=new Set(),manual=new Set(),via,reportTarget
+  const diagnosisId=id=>/^diagnosis-([a-f0-9]{32})$/.exec(id)?.[1]
   const element=(tag,text)=>{
     const node=document.createElement(tag)
     node.textContent=text
@@ -117,7 +118,7 @@ function createGlobalPanel(){
   enter.onclick=()=>open()
   function leave(){
     show(false)
-    via=undefined
+    via=reportTarget=undefined
     work.hidden=true
     data=selected=null
     if(migration)migration.close(true)
@@ -152,6 +153,7 @@ function createGlobalPanel(){
   }
   for(const button of [diagnose,settings,queue])button.onclick=()=>{
     const opening=button.getAttribute('aria-expanded')!=='true'
+    if(button===diagnose||button===queue)reportTarget=undefined
     expand(button,opening)
     if(opening&&button===diagnose){expand(queue,false);drawReport()}
     if(opening&&button===queue){expand(diagnose,false);drawQueue()}
@@ -193,7 +195,7 @@ function createGlobalPanel(){
     if(diagnose.getAttribute('aria-expanded')==='true')drawReport()
   }
   const queueStates={idle:'暂无待评估',running:'正在评估',ready:'等待领取',priority:'已请求优先补评',
-    paused:'已暂停',budget:'今日额度不足',disabled:'评估已关闭',unavailable:'暂不可用'}
+    paused:'已暂停',disabled:'评估已关闭',unavailable:'暂不可用'}
   const format=n=>n.toLocaleString('zh-CN')
   const queueTime=ms=>new Date(ms).toLocaleString('zh-CN',{dateStyle:'medium',timeStyle:'short'})
   function waitTime(ms){
@@ -218,16 +220,6 @@ function createGlobalPanel(){
     }
     return button
   }
-  function usage(label,used,limit){
-    const line=element('span',label+' '+format(used)+' / '+format(limit))
-    const meter=element('meter','')
-    meter.max=limit
-    meter.value=used
-    meter.setAttribute('aria-label',label)
-    meter.setAttribute('aria-valuetext',format(used)+' / '+format(limit))
-    line.append(meter)
-    return line
-  }
   function queueRow(q,index){
     const name=titled(data.projects.find(p=>p.id===q.project)??{id:q.project})
     const row=element('li',''),info=element('div',''),status=element('div',''),actions=element('div','')
@@ -250,12 +242,10 @@ function createGlobalPanel(){
     if(q.reason&&q.reason!==queueStates[q.state])status.append(element('p',q.reason))
     if(q.next)status.append(element('p',q.next))
     if(q.state==='running'&&q.expires)status.append(element('small','本批领取有效至 '+queueTime(q.expires)))
-    const {budget}=q
-    if(budget&&q.state!=='unavailable'){
-      const limits=element('div','')
-      limits.className='queue-usage'
-      limits.append(usage('今日批次',budget.calls,budget.dailyCalls),usage('估算 Token',budget.tokens,budget.dailyTokens))
-      actions.append(limits)
+    if(q.usage&&q.state!=='unavailable'){
+      const usage=element('small','今日已领取 '+format(q.usage.calls)+' 批 · 估算用量 '+format(q.usage.tokens)+' Token')
+      usage.className='queue-usage'
+      actions.append(usage)
     }
     const tools=element('div',''),request=element('button',q.requested?'已请求优先补评':'优先补评')
     tools.className='global-tools'
@@ -273,13 +263,6 @@ function createGlobalPanel(){
     request.disabled=q.state!=='ready'||!q.waiting||q.requested||!client.checked
     request.onclick=()=>guard(()=>load({action:'requestAssessment',project:q.project,revision:data.revision},selected?.id))
     tools.append(request)
-    if(budget&&q.state!=='unavailable'){
-      const adjust=element('button','调整每日上限')
-      adjust.setAttribute('aria-label','调整每日上限 · '+name)
-      adjust.setAttribute('aria-haspopup','dialog')
-      adjust.onclick=()=>guard(()=>editBudget(q,name))
-      tools.append(adjust)
-    }
     actions.append(tools)
     row.append(info,status,actions)
     return row
@@ -304,9 +287,9 @@ function createGlobalPanel(){
     head.append(heading,tools)
     help.id='global-queue-help'
     help.textContent=!rows.length?'接入项目后，可在这里查看正式记忆的评估进度。':
-      '各项目的评估额度独立计算，与项目整理分开。点数量可查看逐条诊断。'
+      '每批最多评估 8 条记忆。今日用量按来源项目统计，仅供参考。点击待评估或未通过检查的数量可查看逐条诊断。'
     if(total)help.append('刚保存的记忆可在当轮评估。「优先补评」会在来源项目的下一轮合格任务中提醒客户端。'+
-      (active.some(q=>q.runner&&['ready','priority'].includes(q.state))?'「立即评估」会先请你确认，再交给本机 Codex。':''))
+      (active.some(q=>q.runner&&['ready','priority'].includes(q.state))?'「立即评估」会先显示本批材料，确认后交给本机 Codex。':''))
     const list=element('ul','')
     list.append(...rows.map(queueRow))
     queuePanel.replaceChildren(head,help)
@@ -376,30 +359,6 @@ function createGlobalPanel(){
       work.removeAttribute('aria-busy')
     }
   }
-  function editBudget(q,name){
-    const {budget}=q,form=element('form','')
-    form.id='global-queue-budget'
-    function field(key,label,min,max){
-      const wrap=element('label',label)
-      const input=document.createElement('input')
-      Object.assign(input,{name:key,type:'number',min,max,required:true,inputMode:'numeric',value:budget[key]})
-      wrap.append(input,element('small',format(min)+' 至 '+format(max)))
-      form.append(wrap)
-      return input
-    }
-    const calls=field('dailyCalls','每日批次',1,100),tokens=field('dailyTokens','每日估算 Token',4096,1000000)
-    const submit=element('button','确认保存')
-    submit.hidden=true
-    form.append(submit)
-    form.onsubmit=event=>{event.preventDefault();apply.click()}
-    preview.hidden=true
-    $('#global-before').hidden=false
-    $('#global-before').replaceChildren(form)
-    ask('调整共享记忆评估的每日上限','仅对来源项目「'+name+'」生效。今天已用 '+budget.calls+' 批，估算 '+format(budget.tokens)+
-      ' Token。每批需预留 4,096 Token 和材料用量。更改上限不会清空今日用量，也不影响项目整理。','确认保存',()=>load({action:'assessmentBudget',project:q.project,
-      dailyCalls:calls.valueAsNumber,dailyTokens:tokens.valueAsNumber,revision:data.revision},selected?.id),()=>form.reportValidity())
-    calls.focus()
-  }
   function skillAdvice(item,diagnosis){
     const tip=diagnosis?.skillAdvice??item.skillAdvice
     if(!tip?.name||!tip.reason)return
@@ -419,20 +378,42 @@ function createGlobalPanel(){
     const reasons=new Map(),names=Object.create(null)
     for(const row of rows)if(row.code){
       reasons.set(row.code,(reasons.get(row.code)||0)+1)
-      if(row.reason)names[row.code]=row.reason.length>24?row.reason.slice(0,24)+'…':row.reason
+      if(row.reason){
+        const short=row.reason.length>24?row.reason.slice(0,24)+'…':row.reason
+        names[row.code]=names[row.code]&&names[row.code]!==short?row.code:short
+      }
     }
     options(code,'全部原因',reasons,names)
     const matching=rows.filter(row=>!code.value||row.code===code.value)
+    // A chat link is valid for exactly one blocked row in its original
+    // project. A reload after a change must never pick a nearby record.
+    if(reportTarget){
+      const targets=matching.filter(row=>via&&row.source.id===via&&row.id===reportTarget&&row.status==='blocked')
+      if(targets.length!==1){
+        report.replaceChildren()
+        $('#global-coverage').textContent='无法唯一定位这条拦截记录。请调整筛选条件查看其他结果。'
+        return false
+      }
+      matching.splice(matching.indexOf(targets[0]),1)
+      matching.unshift(targets[0])
+    }
     $('#global-coverage').textContent='符合筛选 '+matching.length+' / '+data.assessment.rows.length+' 项结果，来自 '+(data.assessment.total??data.assessment.rows.length)+' 条来源记忆。拆分出的建议可分别审核。'
     const ids=new Set([...data.entries,...data.candidates].map(item=>item.id))
     report.replaceChildren(...matching.map(row=>{
       const li=document.createElement('li'),info=document.createElement('div'),tools=document.createElement('div')
-      if(focusId===row.id)li.setAttribute('aria-current','true')
+      if(reportTarget===row.id&&via===row.source.id){
+        li.setAttribute('aria-current','true')
+        li.tabIndex=-1
+        const mark=element('span','来自这次对话')
+        mark.className='from-link'
+        info.append(mark)
+      }else if(focusId===row.id)li.setAttribute('aria-current','true')
       const label=row.status==='blocked'?({
         INVALID:'评估格式有误',MISSING:'缺少评估结果',UNSAFE:'内容未通过安全检查',SENSITIVE:'敏感信息拦截',PRIVATE:'范围受限',
-        SCOPE:'适用范围不符',FACTS:'引用序号有误',UNGROUNDED:'证据不足',SOURCE_CHANGED:'来源已变化',STALE:'需要复核来源'
+        SCOPE:'适用范围不符',FACTS:'引用序号有误',UNGROUNDED:'证据不足',SOURCE_CHANGED:'来源已变化',STALE:'需要复核来源',
+        CONFLICT:'记录冲突',SUPERSEDED:'已有替代',INVALID_REFERENCE:'依据不可用',UNVERIFIED:'结论未核实',SOURCE_UNRELATED:'依据不匹配'
       })[row.code]||results.blocked:results[row.status]||row.status
-      const heading=[label,scoreText(row),row.title].filter(Boolean).join(' · ')
+      const heading=[label,scoreText(row),row.status==='blocked'?undefined:row.title].filter(Boolean).join(' · ')
       info.append(element('strong',heading),element('small',origin(row.source)),element('p',[row.reason,row.code].filter(Boolean).join(' · ')))
       const hint=skillAdvice(row)
       if(hint)info.append(hint)
@@ -452,9 +433,10 @@ function createGlobalPanel(){
     }))
     report.scrollTop=0
     if(focusId)report.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+    return true
   }
-  outcome.onchange=source.onchange=()=>{code.value='';drawReport()}
-  code.onchange=()=>drawReport()
+  outcome.onchange=source.onchange=()=>{reportTarget=undefined;code.value='';drawReport()}
+  code.onchange=()=>{reportTarget=undefined;drawReport()}
   function focusItem(id,automatic=false){
     clearUndo()
     clearFilters()
@@ -471,7 +453,7 @@ function createGlobalPanel(){
   function origin(src){
     return ['来源 '+titled(src),src.date,src.ref&&src.ref+'#L'+src.line].filter(Boolean).join(' · ')
   }
-  const scoreText=item=>Number.isFinite(item.score)?item.score+' 分':''
+  const scoreText=item=>item.preliminary?'等待 AI 评分':Number.isFinite(item.score)?item.score+' 分':''
   function categoryName(id){return data.categories?.[id]||'未分类'}
   function policyOf(item){
     return item.policy??{mode:'selected',category:'general',excluded:[]}
@@ -825,12 +807,12 @@ function createGlobalPanel(){
   merge.onclick=()=>submit('merge')
   $('#global-revoke').onclick=()=>confirmAction('cancel')
   $('#global-exclude').onclick=()=>confirmAction('exclude')
-  function ask(prompt,effect,label,yes,validate){
+  function ask(prompt,effect,label,yes){
     $('#global-prompt').textContent=prompt
     $('#global-effect').textContent=effect
     apply.textContent=label
     apply.onclick=()=>{
-      if(!dialog.open||pending||masked||validate&&!validate())return
+      if(!dialog.open||pending||masked)return
       dialog.close()
       yes()
     }
@@ -965,7 +947,10 @@ function createGlobalPanel(){
       clearUndo()
     }
     data=result
-    if(jump)via=['queue','diagnosis'].includes(id)?data.focusProject:undefined
+    if(jump){
+      reportTarget=diagnosisId(id)
+      via=reportTarget||['queue','diagnosis'].includes(id)?data.focusProject:undefined
+    }
     readAt=new Date()
     updateCount(data)
     drawAssessment()
@@ -986,12 +971,12 @@ function createGlobalPanel(){
       found=!!data.assessment&&Array.isArray(data.queues)
       if(found){expand(queue,true);drawQueue()}
       id=undefined
-    }else if(id==='diagnosis'){
+    }else if(id==='diagnosis'||reportTarget){
       expand(diagnose,true)
       outcome.value='blocked'
       source.value=via||''
       code.value=''
-      drawReport()
+      found=drawReport()
       id=undefined
     }
     if(jump&&id){
@@ -1018,8 +1003,6 @@ function createGlobalPanel(){
       if(!result.runResult)return announce('本次评估结果尚未确认，请先刷新核对，避免重复发送。',true)
       return announce(result.runResult.status==='completed'?'本次评估完成，请核对下方结果。':'本次评估未完成，请查看下方原因。',result.runResult.status!=='completed')
     }
-    if(change.action==='assessmentBudget'&&q?.budget?.dailyCalls===change.dailyCalls&&q.budget.dailyTokens===change.dailyTokens)
-      return announce('已保存该来源项目的每日评估上限。')
     if(change.action==='requestAssessment'){
       if(q?.state==='running')return announce('来源项目已开始评估。')
       if(q?.requested||q?.state==='priority')return announce('已请求优先补评，等待来源项目的下一轮符合条件的任务。')
@@ -1029,7 +1012,7 @@ function createGlobalPanel(){
   async function load(change,id){
     if(pending||dialog.open||masked)return
     const position=data&&cursor()
-    const queueChange=['requestAssessment','assessmentBudget','assessNow'].includes(change?.action)
+    const queueChange=['requestAssessment','assessNow'].includes(change?.action)
     const running=change?.action==='assessNow'
     let restoreFocus=false
     ++serial
@@ -1047,7 +1030,9 @@ function createGlobalPanel(){
         announce('更改未获确认。'+result.reason+(stale?' 已重新读取最新内容。':''),true)
       }else{
         showUndo(change,result)
-        if(!render(result,id,position))announce(id==='queue'?'当前无法读取评估队列，请刷新重试。':'该记忆已变化或不可用。请重新选择要核对的内容。',true)
+        if(!render(result,id,position))announce(id==='queue'?'当前无法读取评估队列，请刷新重试。':
+          diagnosisId(id)?'来源或拦截状态已变化，无法定位对话中的记录。':'该记忆已变化或不可用。请重新选择要核对的内容。',true)
+        else if(diagnosisId(id))announce('已将对话中的拦截记录置顶。该项未共享，无需重复提交。')
         else if(queueChange)queueFeedback(change,result)
         else announce(change&&!undo?'已'+verbs[change.action]+'。':'')
         restoreFocus=!!change
@@ -1065,6 +1050,11 @@ function createGlobalPanel(){
       work.removeAttribute('aria-busy')
       if(status.classList.contains('warning'))status.scrollIntoView({block:'nearest'})
       else if(position)window.scrollTo(0,position.top)
+      else if(!masked&&reportTarget){
+        const target=report.querySelector('[aria-current]')
+        target?.focus({preventScroll:true})
+        target?.scrollIntoView({block:'center'})
+      }
       if(restoreFocus&&!masked){
         const row=queueChange&&Array.from(queuePanel.querySelectorAll('[data-queue-project]')).find(r=>r.dataset.queueProject===change.project)
         const focus=running?$('#global-run-result h3'):queueChange?row?.querySelector('h3')||queue:
